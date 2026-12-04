@@ -71,7 +71,7 @@ in
 
     bookorbit = {
       # External HTTP metadata providers require BookOrbit 3.6.0+.
-      image = "ghcr.io/bookorbit/bookorbit:3.9.0@sha256:79cd9c66c990a82944514e3e82d5be5987f21eda96cb37a378ed1484043716fc";
+      image = "ghcr.io/bookorbit/bookorbit:3.11.0@sha256:4ae50b649a3625a799761bbdf9dfb8fff8e6ea83cb83a09df5f2bcd68b4e243e";
       autoStart = true;
       dependsOn = [ "bookorbit-postgres" ];
       # Eufy already occupies host port 3000; nginx fronts this private port.

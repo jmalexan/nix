@@ -53,7 +53,7 @@ in
     # Postgres — the container's `postgres` user is already a superuser, so
     # Immich can CREATE EXTENSION without any host-side grant.
     immich-postgres = {
-      image = "ghcr.io/immich-app/postgres:14-vectorchord1.1.1-pgvector0.8.7@sha256:a363c71004f469d61b049703935da4725f90db793ba2efa7e451e6313f0e8dac";
+      image = "ghcr.io/immich-app/postgres:14-vectorchord1.1.1-pgvector0.8.7@sha256:9468f48eb04a6344197e6fafe5a6d95150ff26756b856e27a6ec8fb08cc7f996";
       autoStart = true;
       environment = {
         POSTGRES_USER = "postgres";
@@ -69,7 +69,7 @@ in
     };
 
     immich-redis = {
-      image = "docker.io/valkey/valkey:9@sha256:3ab0eca823ebbf0fe352476ebac330ac9e5f14b592b9a954eab296d341e81b0e";
+      image = "docker.io/valkey/valkey:9@sha256:169567d6288e5f08aa141847c0c3e0864a32e727682ca6f052a20567c7103ef8";
       autoStart = true;
       extraOptions = [ "--network=${backendNetwork}" ];
     };
