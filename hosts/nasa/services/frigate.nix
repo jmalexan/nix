@@ -376,6 +376,49 @@ in
   # in hardware-configuration.nix.
   hardware.nvidia-container-toolkit.enable = true;
 
+  # Run explicitly from a private administrator terminal after HA reauth.
+  environment.systemPackages = [
+    (pkgs.writeShellApplication {
+      name = "nest-frigate-refresh-token";
+      runtimeInputs = [ pkgs.jq ];
+      text = ''
+        jq -er '
+          [.data.entries[] | select(.domain == "nest") | .data.token.refresh_token]
+          | if length == 1 and (.[0] | type == "string" and length > 0)
+            then .[0] | @uri
+            else error("Expected one Nest entry with a refresh token")
+            end
+        ' /Data/smb/Internal/Services/homeassistant/config/.storage/core.config_entries
+      '';
+    })
+  ];
+
+  # Observe the existing Frigate consumer without opening another Nest stream.
+  # See docs/nest-cameras.md for recovery and journal queries.
+  systemd.services.nest-camera-health = {
+    description = "Check whether Frigate is receiving Nest doorbell frames";
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${pkgs.python3}/bin/python3 ${./nest-camera-health.py}";
+      DynamicUser = true;
+      StateDirectory = "nest-camera-health";
+      StateDirectoryMode = "0700";
+      NoNewPrivileges = true;
+      ProtectSystem = "strict";
+      ProtectHome = true;
+      IPAddressDeny = "any";
+      IPAddressAllow = "localhost";
+    };
+  };
+  systemd.timers.nest-camera-health = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnBootSec = "2min";
+      OnUnitInactiveSec = "1min";
+      AccuracySec = "5s";
+    };
+  };
+
   # `C` copies only when the destination does not already exist, so this seeds a
   # working config on first boot and then leaves Frigate's own edits alone.
   # The model_cache dir is where an exported ONNX model goes (see seedConfig).
@@ -489,9 +532,8 @@ in
   #  - Revoking the app's access in the Google account, or deleting the OAuth
   #    client, kills BOTH at once. That is the intended blast radius.
   #  - If the OAuth consent screen is still in "Testing", Google expires the
-  #    refresh token after 7 days and both HA and this stream die weekly. Since
-  #    the HA integration has been running longer than that, it is presumably
-  #    already "In production" — worth confirming while you are in the console.
+  #    refresh token after 7 days. Verify publishing status in the console and
+  #    use docs/nest-cameras.md for reauthentication and incident diagnosis.
   #  - Both clients now poll the same SDM project, so the API quota is shared.
   #    It is generous for two consumers, but if streams start failing with 429s
   #    this is where to look first.
