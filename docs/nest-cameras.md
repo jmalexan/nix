@@ -63,4 +63,11 @@ URLs, so share only the error category and timestamp.
 | RTSP timeout, missing H.264 dimensions, or zero FPS | Check the go2rtc producer and whether the camera works in Google Home and the native Home Assistant Nest entity. Treat the Frigate error as a stream symptom until go2rtc or Google identifies the cause. |
 | Video works and doorbell events are absent | Check the Pub/Sub topic and subscription independently. |
 
+If failures cluster about five or ten minutes after a fresh stream, check for a
+go2rtc Nest session-extension problem. Frigate's bundled go2rtc 1.9.14 attempts
+one scheduled extension per producer. Repeated dropouts on that cadence are a
+reason to test a go2rtc build with the upstream Nest lifecycle fix on an isolated
+instance before changing production.
+[go2rtc Nest extension issue](https://github.com/AlexxIT/go2rtc/issues/2319)
+
 [Google Device Access authorization errors](https://developers.google.com/nest/device-access/reference/errors/authorization)
