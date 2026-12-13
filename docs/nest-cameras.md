@@ -22,9 +22,11 @@ bundled go2rtc uses a separate copy of the Google refresh token for
    ```
 
    In **Settings → Configuration Editor**, save and restart Frigate. The
-   restart briefly interrupts all Frigate recording. Confirm that the front
-   door receives video and that it still works after at least ten minutes,
-   beyond the initial Nest streaming session.
+   restart briefly interrupts all Frigate recording. If Google accepts the
+   existing token and only Frigate is stalled, use Frigate's **Restart**
+   action once to rebuild the go2rtc session with the existing credentials.
+   Confirm that the front door receives video and that it still works after
+   at least ten minutes, beyond the initial Nest streaming session.
 3. Press the doorbell and check that Home Assistant receives the event. If
    live view works but the event is missing, check the Device Access Pub/Sub
    topic. Topics under `projects/sdm-prod/topics/` stopped receiving new events
