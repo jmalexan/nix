@@ -15,7 +15,6 @@ let
     fileset = pkgs.lib.fileset.unions [
       ./git_broker/__init__.py
       ./git_broker/client.py
-      ./git_broker/request.py
     ];
   };
   client = pkgs.writeShellApplication {

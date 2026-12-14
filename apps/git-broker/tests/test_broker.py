@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 from git_broker.api import create_app
 from git_broker.backend import Backend, BrokerError, Repo
-from helpers import ApprovedGate, git
+from helpers import git
 
 
 def commit_bundle(local, tmp_path, branch="robot/work"):
@@ -41,7 +41,7 @@ def test_snapshot_and_push_then_reject_non_fast_forward(repository, tmp_path):
 
 def test_api_requires_client_auth_and_rejects_other_repositories(repository, tmp_path):
     backend, _, _ = repository
-    client = TestClient(create_app(backend, "c" * 32, approval_gate=ApprovedGate()))
+    client = TestClient(create_app(backend, "c" * 32))
     assert client.get("/v1/repositories").status_code == 401
     assert client.get("/v1/repositories/project/snapshot").status_code == 401
     headers = {"Authorization": "Bearer " + "c" * 32}
@@ -99,7 +99,7 @@ def test_readonly_stale_invalid_and_delete_pushes_fail_closed(repository, tmp_pa
 def test_api_push_and_size_limits(repository, tmp_path):
     backend, local, upstream = repository
     commit, bundle = commit_bundle(local, tmp_path)
-    client = TestClient(create_app(backend, "c" * 32, approval_gate=ApprovedGate()))
+    client = TestClient(create_app(backend, "c" * 32))
     headers = {"Authorization": "Bearer " + "c" * 32}
     path = "/v1/repositories/project/push"
     params = {
@@ -118,9 +118,7 @@ def test_api_push_and_size_limits(repository, tmp_path):
         == 200
     )
     assert git(upstream, "rev-parse", "robot/work") == commit
-    limited = TestClient(
-        create_app(backend, "c" * 32, max_bytes=10, approval_gate=ApprovedGate())
-    )
+    limited = TestClient(create_app(backend, "c" * 32, max_bytes=10))
     assert (
         limited.post(
             path, params=params, headers=headers, content=bundle.read_bytes()
@@ -134,10 +132,10 @@ def test_upstream_credentials_are_not_persisted_or_inherited(repository, monkeyp
     backend, _, _ = repository
     monkeypatch.setenv("GIT_TRACE", "1")
     monkeypatch.setenv("GITHUB_TOKEN", "unrelated-personal-token")
-    env = Backend.environment(backend, authenticated=False)
+    env = Backend.environment(backend)
     assert "GITHUB_TOKEN" not in env and "GIT_TRACE" not in env
     assert "upstream-secret" not in json.dumps(env)
-    upstream = Backend.environment(backend, authenticated=True)
+    upstream = Backend.environment(backend, authenticated=backend.repo("project"))
     assert any(
         k.startswith("GIT_CONFIG_VALUE_") and v.startswith("Authorization: Basic ")
         for k, v in upstream.items()
@@ -195,7 +193,7 @@ def test_upstream_error_is_sanitized(repository, tmp_path, monkeypatch):
             return b"", b"upstream-secret PRIVATE SOURCE"
 
     monkeypatch.setattr(subprocess, "Popen", lambda *args, **kwargs: FailedProcess())
-    client = TestClient(create_app(backend, "c" * 32, approval_gate=ApprovedGate()))
+    client = TestClient(create_app(backend, "c" * 32))
     response = client.get(
         "/v1/repositories/project/snapshot",
         headers={"Authorization": "Bearer " + "c" * 32},
@@ -225,47 +223,66 @@ def test_rejected_uploaded_objects_do_not_pollute_persistent_cache(
         backend.git(backend.state / "project.git", "cat-file", "-e", rejected)
 
 
-def test_internal_push_requires_a_live_authorizer(repository, tmp_path):
-    import time
-
-    from git_broker.backend import Backend
-
+def test_default_branch_inside_write_namespace_is_protected(repository, tmp_path):
     backend, local, upstream = repository
+    base = git(upstream, "rev-parse", "main")
+    git(upstream, "update-ref", "refs/heads/robot/default", base)
+    git(upstream, "symbolic-ref", "HEAD", "refs/heads/robot/default")
     commit, bundle = commit_bundle(local, tmp_path)
-    before = git(upstream, "show-ref")
-    for authorize in (None, lambda: time.time() - 1, lambda: float("inf")):
-        with pytest.raises(BrokerError) as failure:
-            Backend.push(
-                backend,
-                "project",
-                "robot/work",
-                commit,
-                "0" * 40,
-                bundle,
-                authorize=authorize,
-            )
-        assert failure.value.status == 403
-        assert git(upstream, "show-ref") == before
+    with pytest.raises(BrokerError) as failure:
+        backend.push("project", "robot/default", commit, base, bundle)
+    assert failure.value.status == 403
+    assert git(upstream, "rev-parse", "robot/default") == base
 
 
-def test_raw_api_without_approval_configuration_cannot_push(repository, tmp_path):
-    backend, local, upstream = repository
+def test_legacy_token_never_authorizes_a_push(repository, tmp_path):
+    backend, local, _ = repository
+    backend.provider.app = None
     commit, bundle = commit_bundle(local, tmp_path)
+    assert backend.credential(backend.repo("project")) == backend.github_token
+    with pytest.raises(BrokerError) as failure:
+        backend.push("project", "robot/work", commit, "0" * 40, bundle)
+    assert failure.value.status == 403
+
+
+def test_create_review_only_for_owned_work_branches(repository, monkeypatch):
+    backend, _, _ = repository
+    calls = []
+
+    def create(url, token, body):
+        calls.append((url, token, body))
+        return {"number": 23}
+
+    monkeypatch.setattr(backend.provider, "call", create)
     api = TestClient(create_app(backend, "c" * 32))
-    params = {
-        "branch": "robot/work",
-        "commit": commit,
-        "expected": "0" * 40,
-        "approval": "p" * 24,
-    }
+    headers = {"Authorization": "Bearer " + "c" * 32}
+    for alias, branch in [("readonly", "robot/work"), ("project", "main")]:
+        response = api.post(
+            f"/v1/repositories/{alias}/reviews",
+            headers=headers,
+            json={"branch": branch, "title": "Propose change"},
+        )
+        assert response.status_code == 403
+    assert not calls
     response = api.post(
-        "/v1/repositories/project/push",
-        params=params,
-        headers={"Authorization": "Bearer " + "c" * 32},
-        content=bundle.read_bytes(),
+        "/v1/repositories/project/reviews",
+        headers=headers,
+        json={"branch": "robot/work", "title": "Propose change"},
     )
-    assert response.status_code == 503
-    assert "robot/work" not in git(upstream, "show-ref")
+    assert response.status_code == 200
+    assert response.json()["url"] == "https://github.com/owner/project/pull/23"
+    assert calls == [
+        (
+            "https://api.github.com/repos/owner/project/pulls",
+            "installation-token",
+            {
+                "head": "robot/work",
+                "base": "main",
+                "title": "Propose change",
+                "body": "",
+            },
+        )
+    ]
 
 
 def test_git_timeout_kills_the_entire_helper_process_group(repository, monkeypatch):
@@ -292,3 +309,48 @@ def test_git_timeout_kills_the_entire_helper_process_group(repository, monkeypat
     with pytest.raises(BrokerError):
         backend.git(backend.state, "push", timeout=0.01)
     assert killed == [(123456, signal.SIGKILL)]
+
+
+def test_github_app_mints_for_one_owned_repository(repository, monkeypatch):
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from git_broker.provider import Provider, ProviderError
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    provider = Provider(
+        {
+            "id": 123,
+            "owner": "owner",
+            "private_key": key.private_bytes(
+                serialization.Encoding.PEM,
+                serialization.PrivateFormat.PKCS8,
+                serialization.NoEncryption(),
+            ).decode(),
+        }
+    )
+    backend, _, _ = repository
+    backend.provider = provider
+    assert backend.repo("github.new-repo").github == "owner/new-repo"
+    with pytest.raises(BrokerError):
+        backend.repo("github.outsider/new-repo")
+
+    calls = []
+    installation = {"account": {"login": "outsider"}, "id": 7}
+
+    def fake_api(url, token, body=None):
+        calls.append((url, body))
+        return installation if body is None else {"token": "installation-token"}
+
+    monkeypatch.setattr(provider, "call", fake_api)
+    with pytest.raises(ProviderError):
+        provider.github_token("owner/new-repo")
+    assert len(calls) == 1
+    installation["account"]["login"] = "owner"
+    assert provider.github_token("owner/new-repo") == "installation-token"
+    assert calls[-1] == (
+        "https://api.github.com/app/installations/7/access_tokens",
+        {
+            "repositories": ["new-repo"],
+            "permissions": {"contents": "write", "pull_requests": "write"},
+        },
+    )

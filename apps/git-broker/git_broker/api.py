@@ -9,8 +9,17 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse
+from pydantic import BaseModel, ConfigDict, Field
 
 from .backend import OID, Backend, BrokerError
+
+
+class Review(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    branch: str = Field(max_length=200)
+    title: str = Field(min_length=1, max_length=255)
+    body: str = Field(default="", max_length=65536)
+    base: str | None = Field(default=None, max_length=200)
 
 
 class SnapshotResponse(FileResponse):
@@ -21,7 +30,7 @@ class SnapshotResponse(FileResponse):
             Path(self.path).unlink(missing_ok=True)
 
 
-def create_app(backend, client_token, max_bytes=128 * 1024 * 1024, approval_gate=None):
+def create_app(backend, client_token, max_bytes=128 * 1024 * 1024):
     if len(client_token) < 32 or not client_token.isascii():
         raise ValueError("Invalid broker client credential")
     app = FastAPI(title="Git broker", docs_url=None, redoc_url=None, openapi_url=None)
@@ -53,7 +62,11 @@ def create_app(backend, client_token, max_bytes=128 * 1024 * 1024, approval_gate
     @app.get("/v1/repositories", dependencies=[Depends(authenticate)])
     def repositories():
         return {
-            alias: repo.model_dump() for alias, repo in backend.repositories.items()
+            alias: {
+                **repo.model_dump(exclude_none=True),
+                "write_prefixes": backend.write_prefixes(repo),
+            }
+            for alias, repo in backend.repositories.items()
         }
 
     @app.get("/v1/repositories/{alias}/snapshot", dependencies=[Depends(authenticate)])
@@ -84,17 +97,8 @@ def create_app(backend, client_token, max_bytes=128 * 1024 * 1024, approval_gate
         branch: str = Query(max_length=200),
         commit: str = Query(pattern=OID),
         expected: str = Query(pattern=OID),
-        approval: str = Query(pattern=r"^[A-Za-z0-9_-]{24}$"),
     ):
-        repo = backend.repo(alias)
-        if approval_gate is None:
-            raise HTTPException(503, "Push approval service is required")
-        scope = {
-            "repository": repo.github,
-            "branch": branch,
-            "commit": commit,
-            "expected": expected,
-        }
+        backend.writable_ref(backend.repo(alias), branch)
         length = request.headers.get("content-length", "")
         if not length.isdigit() or request.headers.get("transfer-encoding"):
             raise HTTPException(411, "Content-Length required")
@@ -119,30 +123,9 @@ def create_app(backend, client_token, max_bytes=128 * 1024 * 1024, approval_gate
                     raise HTTPException(400, "Incomplete bundle")
             from starlette.concurrency import run_in_threadpool
 
-            claimed = False
-
-            def authorize():
-                nonlocal claimed
-                deadline = approval_gate.claim(approval, scope)
-                claimed = True
-                return deadline
-
-            try:
-                result = await run_in_threadpool(
-                    backend.push,
-                    alias,
-                    branch,
-                    commit,
-                    expected,
-                    Path(path),
-                    authorize=authorize,
-                )
-            except BaseException:
-                if claimed:
-                    await run_in_threadpool(approval_gate.finish, approval, "failed")
-                raise
-            if claimed:
-                await run_in_threadpool(approval_gate.finish, approval, "completed")
+            result = await run_in_threadpool(
+                backend.push, alias, branch, commit, expected, Path(path)
+            )
             print(
                 json.dumps({"operation": "push", "repository": alias, **result}),
                 flush=True,
@@ -151,23 +134,22 @@ def create_app(backend, client_token, max_bytes=128 * 1024 * 1024, approval_gate
         finally:
             Path(path).unlink(missing_ok=True)
 
+    @app.post("/v1/repositories/{alias}/reviews", dependencies=[Depends(authenticate)])
+    def review(alias: str, data: Review):
+        return backend.open_review(alias, data.branch, data.title, data.body, data.base)
+
     return app
 
 
 def from_environment():
-    from .approval import Gate
-
     backend = Backend(
         os.environ["GIT_BROKER_STATE"],
         json.loads(Path(os.environ["GIT_BROKER_REPOSITORIES"]).read_text()),
         Path(os.environ["GIT_BROKER_UPSTREAM_TOKEN"]).read_text().strip(),
+        write_owner=os.environ.get("GIT_BROKER_WRITE_OWNER"),
     )
     return create_app(
         backend,
         Path(os.environ["GIT_BROKER_CLIENT_TOKEN"]).read_text().strip(),
         int(os.environ.get("GIT_BROKER_MAX_BYTES", str(128 * 1024 * 1024))),
-        approval_gate=Gate(
-            os.environ["GIT_BROKER_APPROVAL_ORIGIN"],
-            Path(os.environ["GIT_BROKER_APPROVAL_TOKEN"]).read_text().strip(),
-        ),
     )

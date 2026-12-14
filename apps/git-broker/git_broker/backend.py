@@ -3,16 +3,17 @@
 import base64
 import contextlib
 import fcntl
-import math
+import json
 import os
 import re
 import signal
 import subprocess
 import tempfile
-import time
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from .provider import Provider, ProviderError
 
 OID = r"^[0-9a-f]{40}$"
 ALIAS = r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"
@@ -21,14 +22,14 @@ ALIAS = r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"
 class Repo(BaseModel):
     model_config = ConfigDict(extra="forbid")
     github: str = Field(
-        pattern=r"^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$"
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$",
     )
     write_prefixes: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def valid(self):
         if self.github.split("/")[1] in (".", ".."):
-            raise ValueError("Invalid GitHub repository")
+            raise ValueError("Specify an exact GitHub repository")
         for prefix in self.write_prefixes:
             if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*/", prefix):
                 raise ValueError("Write prefixes must be top-level branch namespaces")
@@ -42,7 +43,7 @@ class BrokerError(Exception):
 
 
 class Backend:
-    def __init__(self, state, repositories, upstream_token):
+    def __init__(self, state, repositories, upstream_token, write_owner=None):
         self.state = Path(state).resolve()
         self.state.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.repositories = {
@@ -53,9 +54,28 @@ class Backend:
         names = [repo.github.lower() for repo in self.repositories.values()]
         if len(names) != len(set(names)):
             raise ValueError("Each repository must have one alias")
-        if len(upstream_token) < 32 or any(ord(c) < 33 for c in upstream_token):
-            raise ValueError("Invalid upstream credential")
-        self.upstream_token = upstream_token
+        credentials = (
+            json.loads(upstream_token)
+            if upstream_token.startswith("{")
+            else {"github": upstream_token}
+        )
+        self.github_token = credentials.get("github")
+        self.provider = Provider(credentials.get("github_app"))
+        self.write_owner = write_owner.lower() if write_owner else None
+        if self.provider.app and self.provider.app["owner"].lower() != self.write_owner:
+            raise ValueError(
+                "The GitHub App owner must match the configured write owner"
+            )
+        for repo in self.repositories.values():
+            if self.write_prefixes(repo):
+                continue
+            token = self.credential(repo)
+            if (
+                not isinstance(token, str)
+                or len(token) < 16
+                or any(ord(c) < 33 or ord(c) > 126 for c in token)
+            ):
+                raise ValueError("Missing or invalid upstream credential")
         # One server process owns this state directory. Remove transfers left by
         # a crash; bare caches and lock files are retained.
         for transfer in self.state.glob("*.bundle"):
@@ -65,12 +85,61 @@ class Backend:
         try:
             return self.repositories[alias]
         except KeyError:
+            if self.provider.app and re.fullmatch(
+                r"github\.[A-Za-z0-9_.-]{1,100}", alias
+            ):
+                name = alias.removeprefix("github.")
+                if name not in (".", ".."):
+                    repo = Repo(
+                        github=f"{self.write_owner}/{name}",
+                        write_prefixes=["robot/"],
+                    )
+                    if self.write_prefixes(repo):
+                        return repo
             raise BrokerError(404, "Repository is not allowed") from None
 
     def upstream(self, repo):
-        return "https://github.com/" + repo.github + ".git"
+        return f"https://github.com/{repo.github}.git"
 
-    def environment(self, authenticated=False):
+    def credential(self, repo):
+        if self.write_prefixes(repo):
+            try:
+                return self.provider.github_token(repo.github)
+            except ProviderError:
+                raise BrokerError(
+                    403, "GitHub App could not access repository"
+                ) from None
+        return self.github_token
+
+    def write_prefixes(self, repo):
+        owner = repo.github.split("/")[0].lower()
+        if (
+            self.provider.app
+            and owner == self.write_owner
+            and "robot/" in repo.write_prefixes
+        ):
+            return ["robot/"]
+        return []
+
+    def remote_head(self, repo, cache):
+        head = self.git(
+            cache,
+            "ls-remote",
+            "--symref",
+            self.upstream(repo),
+            "HEAD",
+            authenticated=repo,
+        )
+        return next(
+            (
+                line.removeprefix("ref: ").removesuffix("\tHEAD")
+                for line in head.splitlines()
+                if line.startswith("ref: refs/heads/") and line.endswith("\tHEAD")
+            ),
+            None,
+        )
+
+    def environment(self, authenticated=None):
         env = {
             "PATH": os.environ["PATH"],
             "HOME": str(self.state),
@@ -93,14 +162,15 @@ class Backend:
             ("fetch.fsckObjects", "true"),
             ("transfer.fsckObjects", "true"),
         ]
-        # Only outbound GitHub commands receive the upstream credential.
-        if authenticated:
+        # Only the selected upstream receives its credential.
+        if authenticated is not None:
+            repo = authenticated
             value = base64.b64encode(
-                ("x-access-token:" + self.upstream_token).encode()
+                f"x-access-token:{self.credential(repo)}".encode()
             ).decode()
             config.append(
                 (
-                    "http.https://github.com/.extraHeader",
+                    f"http.https://github.com/{repo.github}.git.extraHeader",
                     "Authorization: Basic " + value,
                 )
             )
@@ -114,7 +184,7 @@ class Backend:
         self,
         cwd,
         *arguments,
-        authenticated=False,
+        authenticated=None,
         status=503,
         message="Git operation failed",
         timeout=180,
@@ -147,6 +217,10 @@ class Backend:
     @contextlib.contextmanager
     def locked(self, alias):
         repo = self.repo(alias)
+        if alias not in self.repositories:
+            # Confirm dynamic GitHub access before allocating persistent disk state.
+            self.credential(repo)
+            alias = alias.lower()
         with (self.state / (alias + ".lock")).open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             cache = self.state / (alias + ".git")
@@ -163,7 +237,7 @@ class Backend:
             self.upstream(repo),
             "+refs/heads/*:refs/heads/*",
             "+refs/tags/*:refs/tags/*",
-            authenticated=True,
+            authenticated=repo,
         )
 
     def snapshot(self, alias, destination):
@@ -174,22 +248,7 @@ class Backend:
             ).splitlines()
             if not refs:
                 raise BrokerError(409, "Repository has no branches yet")
-            head = self.git(
-                cache,
-                "ls-remote",
-                "--symref",
-                self.upstream(repo),
-                "HEAD",
-                authenticated=True,
-            )
-            default = next(
-                (
-                    line.split("\t")[0][5:]
-                    for line in head.splitlines()
-                    if line.startswith("ref: refs/heads/") and "\tHEAD" in line
-                ),
-                refs[0],
-            )
+            default = self.remote_head(repo, cache)
             if default not in refs:
                 default = refs[0]
             self.git(cache, "symbolic-ref", "HEAD", default)
@@ -203,21 +262,58 @@ class Backend:
                 "HEAD",
             )
 
-    def push(self, alias, branch, commit, expected, bundle, authorize=None):
-        repo = self.repo(alias)
+    def writable_ref(self, repo, branch):
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,199}", branch):
             raise BrokerError(422, "Invalid branch")
-        if not branch.startswith(tuple(repo.write_prefixes)):
+        if not branch.startswith(tuple(self.write_prefixes(repo))):
             raise BrokerError(403, "Branch is outside the allowed write namespaces")
+        ref = "refs/heads/" + branch
+        self.git(
+            self.state, "check-ref-format", ref, status=422, message="Invalid branch"
+        )
+        return ref
+
+    def open_review(self, alias, branch, title, body, base):
+        try:
+            return self.create_review(alias, branch, title, body, base)
+        except ProviderError:
+            raise BrokerError(409, "Upstream rejected the review request") from None
+
+    def create_review(self, alias, branch, title, body, base):
+        with self.locked(alias) as (repo, cache):
+            ref = self.writable_ref(repo, branch)
+            default = self.remote_head(repo, cache)
+            if default is None or ref == default:
+                raise BrokerError(
+                    403, "Default branch is protected or could not be verified"
+                )
+            target = base or default.removeprefix("refs/heads/")
+            self.git(
+                cache,
+                "check-ref-format",
+                "refs/heads/" + target,
+                status=422,
+                message="Invalid base branch",
+            )
+            if target == branch:
+                raise BrokerError(422, "Source and destination branches must differ")
+            result = self.provider.call(
+                "https://api.github.com/repos/" + repo.github + "/pulls",
+                self.credential(repo),
+                {"head": branch, "base": target, "title": title, "body": body},
+            )
+            number = result.get("number")
+            if type(number) is not int or number < 1:
+                raise BrokerError(502, "Upstream returned an invalid review number")
+            return {"url": f"https://github.com/{repo.github}/pull/{number}"}
+
+    def push(self, alias, branch, commit, expected, bundle):
+        ref = self.writable_ref(self.repo(alias), branch)
         if not re.fullmatch(OID, commit) or not re.fullmatch(OID, expected):
             raise BrokerError(422, "SHA-1 commit IDs are required")
         if commit == "0" * 40:
             raise BrokerError(403, "Branch deletion is not permitted")
-        ref = "refs/heads/" + branch
         with self.locked(alias) as (repo, cache):
-            self.git(
-                cache, "check-ref-format", ref, status=422, message="Invalid branch"
-            )
             self.refresh(repo, cache)
             # for-each-ref can also match descendants; resolve the exact ref.
             refs = self.git(
@@ -284,20 +380,13 @@ class Backend:
                         status=409,
                         message="Non-fast-forward push is not permitted",
                     )
-                if authorize is None:
-                    raise BrokerError(403, "A push approval is required")
-                deadline = authorize()
-                if (
-                    not isinstance(deadline, (int, float))
-                    or not math.isfinite(deadline)
-                    or deadline <= time.time()
-                ):
-                    raise BrokerError(403, "Push approval expired")
+                default = self.remote_head(repo, cache)
+                if default is None or ref == default:
+                    raise BrokerError(
+                        403, "Default branch is protected or could not be verified"
+                    )
                 lease = "" if expected == "0" * 40 else expected
                 # An exact lease protects against upstream races; ancestry was checked above.
-                remaining = deadline - time.time()
-                if remaining <= 0:
-                    raise BrokerError(403, "Push approval expired")
                 self.git(
                     staging,
                     "push",
@@ -305,9 +394,8 @@ class Backend:
                     "--force-with-lease=" + ref + ":" + lease,
                     self.upstream(repo),
                     commit + ":" + ref,
-                    authenticated=True,
+                    authenticated=repo,
                     status=409,
                     message="Upstream rejected push; fetch and request a new approval",
-                    timeout=min(180, remaining),
                 )
                 return {"branch": branch, "commit": commit}
