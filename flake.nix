@@ -75,8 +75,6 @@
           ;
       };
       darwinSpecialArgs = {
-        pkgs-unstable = mkUnstable darwinSystem;
-        claude-code-pkg = claude-code-nix.packages.${darwinSystem}.default;
         inherit agenix vars;
       };
 
