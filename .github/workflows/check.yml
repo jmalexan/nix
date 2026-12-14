@@ -175,11 +175,28 @@ jobs:
           DEPLOY_HOST: ${{ matrix.host }}
           DEPLOY_REVISION: ${{ github.sha }}
         run: |
-          # The new host configuration cannot constrain the daemon until it has
-          # activated once, so apply nasa's limits to this build explicitly too.
           if [[ "$DEPLOY_HOST" == "nasa" ]]; then
-            build_limits="--max-jobs 1 --cores 8"
-          elif [[ "$DEPLOY_HOST" == "pihole" ]]; then
+            if ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 deploy@nasa \
+              "bash -s -- $DEPLOY_REVISION" < tools/deploy-nasa.sh; then
+              exit 0
+            else
+              status=$?
+            fi
+            if [[ "$status" == 75 ]]; then
+              echo "::error title=NASA reboot required::The new generation is staged. Reboot NASA to activate it."
+              {
+                echo "### NASA reboot required"
+                echo
+                printf "Revision \`%s\` is staged for the next boot.\n\n" "$DEPLOY_REVISION"
+                echo "Run \`sudo systemctl reboot\` on NASA during a maintenance window. NASA services and the robots VM will briefly go offline."
+                echo "After NASA comes back, run **Check → Run workflow** on \`main\` with host set to \`nasa\` to verify activation."
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit "$status"
+          fi
+
+          # Keep Pi-hole within its local build budget.
+          if [[ "$DEPLOY_HOST" == "pihole" ]]; then
             build_limits="--max-jobs 1 --cores 2"
           else
             build_limits=""
