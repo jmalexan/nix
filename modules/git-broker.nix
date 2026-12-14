@@ -34,6 +34,11 @@ in
         }
       );
     };
+    writeOwner = lib.mkOption {
+      type = lib.types.str;
+      default = "";
+      description = "GitHub owner namespace eligible for writes.";
+    };
     repositoriesFile = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
@@ -45,7 +50,7 @@ in
     };
     upstreamTokenFile = lib.mkOption {
       type = lib.types.str;
-      description = "Root-only GitHub token, retained on the trusted host.";
+      description = "Root-only upstream credential file, retained on the trusted host.";
     };
     approvalOrigin = lib.mkOption {
       type = lib.types.str;
@@ -53,7 +58,7 @@ in
     };
     approvalTokenFile = lib.mkOption {
       type = lib.types.str;
-      description = "Host-only credential for claiming exact push approvals; never sent to the VM.";
+      description = "Host-only credential for claiming collaborator push approvals; never sent to the VM.";
     };
     maxBundleBytes = lib.mkOption {
       type = lib.types.ints.positive;
@@ -77,10 +82,11 @@ in
         GIT_BROKER_STATE = "/var/lib/git-broker";
         GIT_BROKER_REPOSITORIES =
           if cfg.repositoriesFile == null then "${repositories}" else "%d/repositories";
-        GIT_BROKER_CLIENT_TOKEN = "%d/client";
-        GIT_BROKER_UPSTREAM_TOKEN = "%d/upstream";
         GIT_BROKER_APPROVAL_ORIGIN = cfg.approvalOrigin;
         GIT_BROKER_APPROVAL_TOKEN = "%d/approval";
+        GIT_BROKER_CLIENT_TOKEN = "%d/client";
+        GIT_BROKER_UPSTREAM_TOKEN = "%d/upstream";
+        GIT_BROKER_WRITE_OWNER = cfg.writeOwner;
         GIT_BROKER_MAX_BYTES = toString cfg.maxBundleBytes;
       };
       serviceConfig = {

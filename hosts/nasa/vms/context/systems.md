@@ -12,16 +12,19 @@
 - Memory: free-page reporting returns unused guest pages to NASA automatically;
   the guest always sees 8 GiB, but host RAM is shared and not reserved. Compressed
   swap (up to 2 GiB logical capacity) buffers brief concurrent-agent/build spikes.
-- Tools: Git, Nix/flakes, fish, direnv, tmux, Codex, Claude Code, bubblewrap,
+- Tools: Git, Nix/flakes, fish, direnv, tmux, Codex, Claude Code, Pi, bubblewrap,
   `github-bot`, and `nasa-approved-access`. Use a project's Nix development shell
   or `nix shell` for additional tools. The account has no sudo.
 - Context: `robot-guide` prints this reference. Global Codex instructions are in
-  `~/.codex/AGENTS.md`; Claude Code reads the same guide as `~/.claude/CLAUDE.md`.
+  `~/.codex/AGENTS.md`. Claude Code reads the same guide from `~/.claude/CLAUDE.md`
+  and Pi reads it from `~/.pi/agent/AGENTS.md`.
   Start a new agent session after changing the deployed guide. A non-default
   `CODEX_HOME` needs equivalent instructions; do not copy personal auth/config.
 - These files are versioned in `jmalexan/nix` under `hosts/nasa/vms/context/` and
   installed by Nix/Home Manager. Propose lasting updates there, not by editing
   generated symlinks. Store project-specific knowledge inside that project.
+
+Run `pi` from a project directory and use `/login` to connect a model provider.
 
 ## Git repositories
 
@@ -40,16 +43,13 @@ The clone is public. The push example is for an authorized completed change;
 `github-bot` uses the infrastructure App, scoped to this repository. Follow the
 repo's `AGENTS.md` and `docs/deployments.md` when preparing its release PR.
 
-For another public repo, `git clone https://github.com/OWNER/REPO.git` needs no
-credential. Pushing requires separately provisioned access. Delivery can be a
-branch only; do not automatically create PRs. If the broker is configured (see
-repositories.json), `git-broker repositories` lists its allowed collaborator
-repos. Use `git-broker clone/fetch/push`; ordinary Git handles local branches,
-commits, and merges. The upstream GitHub credential stays on NASA. Only configured
-branch namespaces can be pushed, with one-use phone approval for each exact
-update (`git-broker push --reason 'Concrete purpose'`). No tags, deletions, history rewrites, arbitrary
-GitHub API access, or automatic PRs. Capabilities do not authorize work outside
-the user's task. See docs/git-broker.md in the Nix repo.
+For an owner repository, use `git-broker clone/fetch/push` and
+`git-broker review` once the GitHub App is installed.
+Public repos can still be cloned over HTTPS. The broker keeps upstream
+credentials on NASA. It permits direct updates only to `robot/*` work branches
+and can open same-repository pull requests. These actions do not
+require phone approval. Collaborator pushes require one-use phone approval and an allowed branch prefix. Delivery can
+be a branch only. See docs/git-broker.md in the Nix repository.
 
 ## NASA and applications
 

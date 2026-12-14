@@ -84,7 +84,7 @@ in
     };
 
     romm = {
-      image = "docker.io/rommapp/romm:5.4.1@sha256:8677fb7b81b1d3db20b849e989a1dadc2a11159e51eb34a2acdcb01102274edf";
+      image = "docker.io/rommapp/romm:5.5.2@sha256:2a25d29b01e74189b6d64565a9a71ca4c5bd578a2acf45abdc13477599da7076";
       autoStart = true;
       dependsOn = [ "romm-db" ];
       ports = [ "127.0.0.1:8086:8080" ];

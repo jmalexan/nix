@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 from urllib.error import HTTPError
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
@@ -48,17 +48,21 @@ class Client:
             raise ValueError("Broker must be an HTTPS origin")
         self.origin, self.token = origin, token
 
-    def call(self, path, body=None, output=None):
+    def call(self, path, body=None, output=None, payload=None):
         headers = {"Authorization": "Bearer " + self.token}
         if body is not None:
             headers["Content-Type"] = "application/x-git-bundle"
             headers["Content-Length"] = str(Path(body).stat().st_size)
+        if payload is not None:
+            headers["Content-Type"] = "application/json"
         with (
             Path(body).open("rb") if body is not None else open(os.devnull, "rb")
         ) as source:
             request = Request(
                 self.origin + path,
-                data=source if body is not None else None,
+                data=source
+                if body is not None
+                else (json.dumps(payload).encode() if payload is not None else None),
                 headers=headers,
             )
             with build_opener(NoRedirect).open(request, timeout=240) as response:
@@ -71,8 +75,6 @@ class Client:
 
     def snapshot(self, alias, path):
         # Quote aliases as a single URL segment; the server still enforces its allowlist.
-        from urllib.parse import quote
-
         return self.call(
             "/v1/repositories/" + quote(alias, safe="") + "/snapshot", output=path
         )
@@ -88,7 +90,16 @@ def main():
     sub.add_parser("fetch")
     push = sub.add_parser("push")
     push.add_argument("branch", nargs="?")
-    push.add_argument("--reason", required=True, help="Why this exact push is needed")
+    push.add_argument(
+        "--reason", help="Required for phone-approved collaborator pushes"
+    )
+    review = sub.add_parser("review")
+    review.add_argument("--title", required=True)
+    review.add_argument("--body-file", type=Path)
+    review.add_argument("--base")
+    review.add_argument("--branch")
+    use = sub.add_parser("use")
+    use.add_argument("alias")
     args = parser.parse_args()
     try:
         client = Client(
@@ -104,6 +115,26 @@ def main():
         )
         if args.command == "repositories":
             print(json.dumps(client.call("/v1/repositories"), indent=2))
+            return
+        if args.command == "use":
+            local_git("config", "broker.alias", args.alias)
+            return
+        if args.command == "review":
+            alias = local_git("config", "--get", "broker.alias").stdout.strip()
+            branch = (
+                args.branch
+                or local_git("symbolic-ref", "--short", "HEAD").stdout.strip()
+            )
+            result = client.call(
+                "/v1/repositories/" + quote(alias, safe="") + "/reviews",
+                payload={
+                    "branch": branch,
+                    "base": args.base,
+                    "title": args.title,
+                    "body": args.body_file.read_text() if args.body_file else "",
+                },
+            )
+            print(result["url"])
             return
         with tempfile.TemporaryDirectory(prefix="git-broker-") as temporary:
             bundle = Path(temporary) / "transfer.bundle"
@@ -148,46 +179,45 @@ def main():
                         else "0" * 40
                     )
                     local_git("bundle", "create", str(bundle), "refs/heads/" + branch)
-                    from urllib.parse import quote
+                    params = {"branch": branch, "commit": commit, "expected": expected}
+                    policy = client.call("/v1/repositories").get(alias)
+                    if policy and policy.get("approval_required"):
+                        if not branch.startswith(tuple(policy["write_prefixes"])):
+                            raise ValueError("Branch is outside allowed namespaces")
+                        if not args.reason:
+                            raise ValueError("Collaborator pushes require --reason")
+                        from .request import request_approval
 
-                    from .request import request_approval
-
-                    policy = client.call("/v1/repositories")[alias]
-                    if not branch.startswith(tuple(policy["write_prefixes"])):
-                        raise ValueError("Branch is outside allowed namespaces")
-                    scope = {
-                        "repository": policy["github"],
-                        "branch": branch,
-                        "commit": commit,
-                        "expected": expected,
-                    }
-                    approval = request_approval(
-                        os.environ.get(
-                            "GIT_BROKER_APPROVAL_ORIGIN",
-                            "https://approve.nasa.jmalexan.com",
-                        ),
-                        Path(
-                            os.environ.get(
-                                "NASA_APPROVAL_REQUESTER_FILE",
-                                str(Path.home() / ".local/share/nasa-access/requester"),
-                            )
-                        )
-                        .read_text()
-                        .strip(),
-                        scope,
-                        args.reason,
-                        link_origin=os.environ.get(
-                            "GIT_BROKER_APPROVAL_LINK_ORIGIN", "https://approve"
-                        ),
-                    )
-                    query = urlencode(
-                        {
+                        scope = {
+                            "repository": policy["github"],
                             "branch": branch,
                             "commit": commit,
                             "expected": expected,
-                            "approval": approval,
                         }
-                    )
+                        approval = request_approval(
+                            os.environ.get(
+                                "GIT_BROKER_APPROVAL_ORIGIN",
+                                "https://approve.nasa.jmalexan.com",
+                            ),
+                            Path(
+                                os.environ.get(
+                                    "NASA_APPROVAL_REQUESTER_FILE",
+                                    str(
+                                        Path.home()
+                                        / ".local/share/nasa-access/requester"
+                                    ),
+                                )
+                            )
+                            .read_text()
+                            .strip(),
+                            scope,
+                            args.reason,
+                            link_origin=os.environ.get(
+                                "GIT_BROKER_APPROVAL_LINK_ORIGIN", "https://approve"
+                            ),
+                        )
+                        params["approval"] = approval
+                    query = urlencode(params)
                     result = client.call(
                         "/v1/repositories/" + quote(alias, safe="") + "/push?" + query,
                         body=bundle,

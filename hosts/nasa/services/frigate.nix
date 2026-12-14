@@ -323,7 +323,7 @@ in
   # at http://127.0.0.1:5000, plus the MQTT broker in mqtt.nix — the integration
   # requires both. HA is host-networked too, so loopback reaches this directly.
   virtualisation.oci-containers.containers.frigate = {
-    image = "ghcr.io/blakeblackshear/frigate:0.18.3-tensorrt@sha256:e1576bbceb8bfd4f954a9f67190bb350f99ff2398a1db75fb8b5241d31f3fd9b";
+    image = "ghcr.io/blakeblackshear/frigate:0.18.4-tensorrt@sha256:dde27a9ade0b31466e1b9f35b6f41af5b46dde9dd5f36e3fedf87c9a10965974";
     autoStart = true;
 
     volumes = [

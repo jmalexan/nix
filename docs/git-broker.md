@@ -1,157 +1,99 @@
 # Git broker
 
-NASA is configured to activate the broker on the next approved release. The
-repository policy and upstream credential are encrypted with agenix. The upstream
-credential is retained on NASA; robots receives only the separately generated
-broker credential. The existing `github-bot`
-identity remains scoped to `jmalexan/nix`.
+NASA holds the GitHub App key. The VM receives a broker token for repository
+reads, work-branch pushes, and pull request creation.
 
-## Boundary
+## Branch and repository policy
 
-The trusted host retains the upstream GitHub credential. Robots receives only a
-broker credential, which authorizes a configured set of repositories. The broker
-accepts aliases, never caller-supplied upstream URLs or command arguments. Each
-repository has an explicit read policy and optional top-level write namespaces,
-for example `robot/`. An empty namespace list makes a repository read-only.
+- NASA configures the GitHub owner namespace eligible for phone-free writes.
+  A collaborator repository is readable when explicitly listed. It is writable
+  only on configured branch prefixes, with one-use phone approval for the exact
+  repository, branch, commit, and expected remote tip.
+- The broker allows creation and fast-forward updates of `robot/*` branches
+  in repositories covered by that owner’s GitHub App installation. Ordinary pushes and review
+  requests require no phone approval. The broker disallows tag writes, branch
+  deletion, and non-fast-forward updates.
+- The broker reads the upstream default branch before pushing and refuses the
+  update if the branch is the default or the default cannot be determined.
+  Keep `main` and the default branch protected on the provider and exclude the
+  bot from direct-push bypass. Provider enforcement also covers a concurrent
+  default-branch change between the check and push.
+- A PR uses a `robot/*` source branch in the same owned repository.
+  The base defaults to the remote default branch and can be selected explicitly.
+  There is no endpoint for merging, auto-merge, settings, arbitrary API calls,
+  or deployment. The Nix PR release process still governs merging and rollout.
 
-Clone and fetch return ordinary Git bundles. Push uploads a bundle plus one
-branch, commit ID, and expected remote tip. Before contacting GitHub to write,
-the broker validates the branch namespace and ref syntax, imported objects,
-commit type, complete object graph, and fast-forward ancestry. Uploaded objects
-are inspected in disposable bare staging repositories rather than retained in
-the upstream caches. An exact upstream
-lease rejects races after validation. Every remote push also requires a separate,
-explicit, single-use owner approval for the exact repository, branch, new commit,
-and expected remote tip. Clone and fetch do not require phone approval. Main/default branches outside the write
-namespace, tags, deletions, and history rewrites cannot be pushed. This is an API
-policy on the broker, not an instruction that robots can bypass with a Git flag.
-GitHub branch protections and organization policies still apply.
+Pushes upload a Git bundle with one exact ref, proposed commit, and expected
+remote tip. The broker uses a bare cache and disposable staging repositories.
+It checks the object graph, verifies ancestry, and applies an exact upstream
+lease. It disables credential helpers, configured hooks, redirects from Git
+commands, and inherited Git tracing. Only the selected upstream receives
+an upstream credential. Collaborator writes use the separate collaborator token.
+Provider failures are returned without raw diagnostics.
 
-The broker runs Git in bare caches without checking out code, running repository
-hooks, loading the owner's Git configuration, or exposing a shell. It never runs
-builds/tests from repositories. GitHub authentication is supplied only through
-the environment of fixed HTTPS GitHub operations. Redirects, SSH, credential
-helpers, system/global Git config, and inherited tracing are disabled. No raw
-GitHub API proxy, arbitrary `gh` command, merge, PR creation, or deployment
-endpoint is exposed. Normal project work and commits happen inside robots.
-
-Private repository names can stay in a root-only JSON allowlist loaded through
-systemd credentials rather than appearing in the public Nix repository/store.
-The broker's read API reveals only the configured repositories to its client.
-Successful operations log repository aliases, branch names and commit IDs, not
-source contents, authorization headers, or provider errors. Provider failures
-are replaced with fixed error messages. The host service has private state,
-resource limits, and bounded transfers. Bare caches are disposable; they are not
-an independent backup of upstream repositories or unpushed robot work.
-
-## Client use
-
-After activation and client-token provisioning on robots:
+## Client
 
 ```sh
 git-broker repositories
-git-broker clone project ~/dev/project
-cd ~/dev/project
+git-broker clone github.jmalexan.com ~/dev/site
+cd ~/dev/site
 git switch -c robot/my-change
-# Edit, test, and commit with normal local Git.
-git-broker fetch
-git-broker push --reason "Publish the requested change"
+# Edit, test and commit locally.
+git-broker push
+git-broker review --title "Describe the change" --body-file /tmp/review.md
 ```
 
-The clone's `origin` URL is `broker://project`; it contains no GitHub credential.
-Use `git-broker fetch/push` for network operations, and normal `git` for local
-status, branches, diff, commit, merge, etc. A push uses the same local/remote
-branch name. Fetch updates `origin/*` and tags without changing local branches
-or the worktree. Fetch and merge/rebase upstream changes before retrying a stale
-push. The broker never automatically creates a PR; follow the project's delivery
-instructions and separately authorize any future GitHub API capability.
+Use `git-broker fetch` to refresh remote tracking branches when needed. For an
+existing clone, bind it locally with `git-broker use github.jmalexan.com` for the
+site or `git-broker use github.nix` for Nix. The `github.REPOSITORY` alias resolves
+in the configured App owner's namespace. The server verifies that the App is
+installed on the selected repo before caching it and requests a token for that
+one repo.
 
-## Push approvals
+The NASA broker has a 256 MiB bundle limit. It transfers full snapshots and does
+not handle Git LFS payloads, shallow clones, submodule recursion, or empty
+upstream repositories.
 
-The CLI creates a `git.push` request in Approve and prints its phone/web link.
-It freezes the bundle and commit before waiting. The owner sees the repository,
-branch, full commit, expected tip (or New branch), and reason. Approve and Reject
-can be used from native notifications when the complete scope fits; otherwise tap
-the notification to review the web page. The existing passkey web flow remains
-available. Phone approval is permission for that exact update; no duplicate chat
-confirmation is needed for the same update.
+For an authorized collaborator branch push, fetch first and use
+`git-broker push --reason "Describe the requested update"`. The phone approval
+is consumed by the broker immediately before the upstream push. Collaborator
+pull requests are outside the broker's write policy.
 
-The broker, not the CLI, enforces the grant. After validating the bundle and
-current upstream branch, it consumes the approval atomically through a host-only
-claiming credential. That credential is shared only by Approve and the broker;
-it is never a VM credential. The agent's requester token can create requests and
-read their status, but cannot approve or claim them. Direct API callers need the
-same exact unused grant. Missing approval service/credentials fail closed.
+## Credentials and activation
 
-Pending requests expire after ten minutes; an approved request must be claimed
-within two minutes and before its original expiry. Claimed pushes have a
-three-minute execution deadline. Git and its helper processes are killed on a
-timeout. Denial, expiry, changed scope, changed remote tip, or a consumed request
-prevents the write. There is no automatic remote-write retry or offline queue.
-A network failure can leave the upstream outcome uncertain: fetch to check it,
-then obtain a new approval if another push is needed.
+Create a GitHub App with Contents and Pull requests write permissions and install
+it on the owner account's repositories. Configure protections without a bot bypass.
+The collaborator credential can stay in the file for existing read
+access. The previously supported plaintext file format is treated as that GitHub
+credential.
 
-The first version transfers full snapshots and history with a 128 MiB default
-bundle limit, configurable per broker. It does not support shallow clones,
-submodule recursion, Git LFS payloads, empty upstream repositories, tag writes,
-branch deletion, or force pushes. Seed empty repositories on a trusted device.
-Fetching/pushing large repositories may require a larger reviewed resource limit.
-
-## Activation preparation
-
-For a private outside-collaborator repository, GitHub currently lists
-fine-grained PAT support as a limitation. Prefer a repository-scoped GitHub App
-or fine-grained credential if the repository owner/access model permits it.
-Otherwise use a dedicated expiring classic PAT with the required `repo` scope,
-kept only on the trusted host. Organization policy may require SSO authorization
-or prohibit that token type. Do not reuse the Nix bot, Updater credential, owner
-SSH identity, or a personal token already stored in another environment.
-
-[GitHub token limitations](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#fine-grained-personal-access-tokens-limitations).
-
-Encrypt the upstream token and any private allowlist on the owner's trusted
-machine for the existing agenix recipients, as with the APNs key. Transfer only
-the ciphertext to robots. Never send plaintext credentials through chat, logs,
-source, Git remote URLs, or command-line arguments. NASA provisions a separately
-random broker client token through `git-broker-client-credential.service` and
-preserves it across deployments. Only that token passes into robots via the
-existing VM credential mechanism, installed as robot-owned mode 0600 at
-`~/.local/share/git-broker/token`. The upstream token is never a VM credential.
-The generated broker token joins the encrypted Restic backup. Restart the broker
-and VM after intentionally rotating the client token; restart the broker after
-rotating the upstream token. Do not reuse the same credential for both roles.
-
-An example allowlist (not a live repository authorization):
+From a trusted Nix checkout with access to the agenix recipients, use
+`agenix -e secrets/git-broker-upstream.age`. Preserve the existing collaborator
+token under `github` and add the App ID and JSON-escaped PEM under `github_app`:
 
 ```json
-{"project":{"github":"OWNER/REPOSITORY","write_prefixes":["robot/"]}}
+{
+  "github": "EXISTING_COLLABORATOR_READ_CREDENTIAL",
+  "github_app": {
+    "id": 12345,
+    "owner": "jmalexan",
+    "private_key": "PEM_CONTENT"
+  }
+}
 ```
 
-The Nix module supports `services.gitBroker` with:
+Only the encrypted change belongs in Git. Keep the App key and token out of
+chat, command-line arguments, Git URLs, and application logs. Repositories
+installed under the configured App owner use dynamic aliases, so this setup
+requires no edit to `secrets/git-broker-repositories.age`. The legacy token can
+read listed collaborator repositories and authorize Git transport only after a
+collaborator push is approved. Use the
+current single-repository `github-bot` for the bootstrap Nix release PR.
 
-- `enable`, `port`, and `maxBundleBytes`;
-- exactly one of `repositories` (public config) or `repositoriesFile` (private JSON);
-- `clientTokenFile` and `upstreamTokenFile` (root-only mutable/agenix paths);
-- `approvalOrigin` and `approvalTokenFile` for the trusted Approve claim API.
+After an approved release, bind a clone to its GitHub alias, fetch, and push
+a new `robot/*` branch. Open a PR against the default branch to verify the
+review path. On GitHub, set a rule that protects the default branch (and
+`main` if it is not the default), with the broker App excluded from bypass.
 
-NASA's optional route is `https://git-broker.nasa.jmalexan.com`, restricted to
-robots, LAN, Tailscale, and loopback. It uses the existing private TLS setup and
-adds no broad host/network access. Client TLS verification is mandatory.
-The encrypted policy and upstream credential are declared in NASA's service
-inventory. Activation provisions the broker client token, delivers it to the VM,
-and installs the client and catalog discovery. Deployment health checks require
-both the broker service and guest readiness. The VM integration is tested with
-fake credentials across two boots. Repository checks do not exercise live
-collaborator access. After deployment, verify the authenticated repository list
-and clone/fetch access before starting project work.
-
-## Checks
-
-`nix build .#checks.x86_64-linux.git-broker` runs local bare upstream tests and a
-real verified-TLS client round trip: clone, fetch, and namespace-limited push.
-Tests cover authentication, denied repositories/refs, read-only repositories,
-invalid/deletion/non-fast-forward pushes, stale updates, an upstream race,
-transfer limits, credential isolation, and sanitized failures. They never use
-real account credentials or write to GitHub.
-
-[Git bundle documentation](https://git-scm.com/docs/git-bundle).
+`nix build .#checks.x86_64-linux.git-broker` runs local upstream tests and
+a verified TLS client round trip. It uses disposable credentials and repos.

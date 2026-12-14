@@ -254,6 +254,9 @@ in
     max-free = 16 * 1024 * 1024 * 1024;
   };
   environment.systemPackages = [
+    pkgs-unstable.pi-coding-agent
+    pkgs-unstable.codex
+    claude-code-pkg
     # robots is the sandbox. Keep these defaults guest-only and leave user
     # config/auth files alone. Explicit CLI options can select stricter modes.
     (lib.hiPrio (
@@ -289,6 +292,7 @@ in
       imports = [ ../../../home/linux.nix ];
       home.file.".codex/AGENTS.md".source = ./context/AGENTS.md;
       home.file.".claude/CLAUDE.md".source = ./context/AGENTS.md;
+      home.file.".pi/agent/AGENTS.md".source = ./context/AGENTS.md;
       home.file."dev/README.md".text =
         "# Workspace\n\nRun `robot-guide` for tools, systems, and repository access.\n";
     };
@@ -310,8 +314,9 @@ in
                   "clone"
                   "fetch"
                   "push"
+                  "review"
                 ];
-                write_policy = "Exact one-use phone approval plus explicit repository and branch namespaces; follow the user's task authorization";
+                write_policy = "Owner robot/* pushes and same-repository reviews without phone approval; allowlisted collaborator branch pushes require exact phone approval; default branches protected";
                 default_delivery = "follow-user-request";
               };
             }

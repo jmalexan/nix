@@ -15,6 +15,8 @@ in
     services.gitBroker = {
       repositoriesFile = config.age.secrets.git-broker-repositories.path;
       clientTokenFile = "/var/lib/microapp-secrets/git-broker/client";
+      maxBundleBytes = 268435456;
+      writeOwner = "jmalexan";
       upstreamTokenFile = config.age.secrets.git-broker-upstream.path;
       approvalOrigin = "https://approve.${vars.nasa.domain}";
       approvalTokenFile = "/var/lib/microapp-secrets/approvals/git-broker";
