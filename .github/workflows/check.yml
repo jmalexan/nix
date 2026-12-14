@@ -48,7 +48,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CI_DERIVATIONS_OUTPUT: ${{ runner.temp }}/pr-derivations.json
         run: python3 tools/ci-reuse.py --workflow check.yml
-      - uses: cachix/install-nix-action@v31
+      - uses: cachix/install-nix-action@v32
       - name: Identify derivation cache entries
         id: plan_keys
         run: python3 tools/deployment-plan.py --base "$BASE_REVISION" --head "$HEAD_REVISION" --cache-keys
