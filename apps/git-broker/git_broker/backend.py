@@ -4,11 +4,13 @@ import base64
 import contextlib
 import fcntl
 import json
+import math
 import os
 import re
 import signal
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -67,7 +69,7 @@ class Backend:
                 "The GitHub App owner must match the configured write owner"
             )
         for repo in self.repositories.values():
-            if self.write_prefixes(repo):
+            if self.owner_write(repo):
                 continue
             token = self.credential(repo)
             if (
@@ -102,7 +104,7 @@ class Backend:
         return f"https://github.com/{repo.github}.git"
 
     def credential(self, repo):
-        if self.write_prefixes(repo):
+        if self.owner_write(repo):
             try:
                 return self.provider.github_token(repo.github)
             except ProviderError:
@@ -111,15 +113,25 @@ class Backend:
                 ) from None
         return self.github_token
 
-    def write_prefixes(self, repo):
-        owner = repo.github.split("/")[0].lower()
-        if (
+    def owner_write(self, repo):
+        return bool(
             self.provider.app
-            and owner == self.write_owner
+            and repo.github.split("/")[0].lower() == self.write_owner
             and "robot/" in repo.write_prefixes
-        ):
+        )
+
+    def approval_required(self, repo):
+        return bool(
+            self.write_owner
+            and repo.github.split("/")[0].lower() != self.write_owner
+            and repo.write_prefixes
+            and repo in self.repositories.values()
+        )
+
+    def write_prefixes(self, repo):
+        if self.owner_write(repo):
             return ["robot/"]
-        return []
+        return repo.write_prefixes if self.approval_required(repo) else []
 
     def remote_head(self, repo, cache):
         head = self.git(
@@ -280,6 +292,9 @@ class Backend:
             raise BrokerError(409, "Upstream rejected the review request") from None
 
     def create_review(self, alias, branch, title, body, base):
+        repo = self.repo(alias)
+        if not self.owner_write(repo):
+            raise BrokerError(403, "Pull requests require an owned repository")
         with self.locked(alias) as (repo, cache):
             ref = self.writable_ref(repo, branch)
             default = self.remote_head(repo, cache)
@@ -307,8 +322,11 @@ class Backend:
                 raise BrokerError(502, "Upstream returned an invalid review number")
             return {"url": f"https://github.com/{repo.github}/pull/{number}"}
 
-    def push(self, alias, branch, commit, expected, bundle):
-        ref = self.writable_ref(self.repo(alias), branch)
+    def push(self, alias, branch, commit, expected, bundle, authorize=None):
+        repo = self.repo(alias)
+        ref = self.writable_ref(repo, branch)
+        if self.approval_required(repo) and authorize is None:
+            raise BrokerError(403, "A push approval is required")
         if not re.fullmatch(OID, commit) or not re.fullmatch(OID, expected):
             raise BrokerError(422, "SHA-1 commit IDs are required")
         if commit == "0" * 40:
@@ -385,6 +403,16 @@ class Backend:
                     raise BrokerError(
                         403, "Default branch is protected or could not be verified"
                     )
+                timeout = 180
+                if self.approval_required(repo):
+                    deadline = authorize()
+                    if not isinstance(deadline, (int, float)) or not math.isfinite(
+                        deadline
+                    ):
+                        raise BrokerError(403, "Push approval expired")
+                    timeout = min(timeout, deadline - time.time())
+                    if timeout <= 0:
+                        raise BrokerError(403, "Push approval expired")
                 lease = "" if expected == "0" * 40 else expected
                 # An exact lease protects against upstream races; ancestry was checked above.
                 self.git(
@@ -396,6 +424,7 @@ class Backend:
                     commit + ":" + ref,
                     authenticated=repo,
                     status=409,
-                    message="Upstream rejected push; fetch and request a new approval",
+                    message="Upstream rejected push; fetch and retry",
+                    timeout=timeout,
                 )
                 return {"branch": branch, "commit": commit}

@@ -45,7 +45,7 @@ For an owner repository, use `git-broker clone/fetch/push` and
 Public repos can still be cloned over HTTPS. The broker keeps upstream
 credentials on NASA. It permits direct updates only to `robot/*` work branches
 and can open same-repository pull requests. These actions do not
-require phone approval. Collaborator repositories are read-only. Delivery can
+require phone approval. Collaborator pushes require one-use phone approval and an allowed branch prefix. Delivery can
 be a branch only. See docs/git-broker.md in the Nix repository.
 
 ## NASA and applications

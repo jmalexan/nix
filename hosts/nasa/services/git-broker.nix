@@ -18,6 +18,7 @@ in
       maxBundleBytes = 268435456;
       writeOwner = "jmalexan";
       upstreamTokenFile = config.age.secrets.git-broker-upstream.path;
+      approvalOrigin = "https://approve.${vars.nasa.domain}";
       approvalTokenFile = "/var/lib/microapp-secrets/approvals/git-broker";
     };
     age.secrets.git-broker-upstream.file = ../../../secrets/git-broker-upstream.age;

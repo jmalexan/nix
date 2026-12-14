@@ -19,9 +19,12 @@ class LocalBackend(Backend):
             state,
             {
                 "project": {"github": "owner/project", "write_prefixes": ["robot/"]},
+                "collaborator": {
+                    "github": "outsider/project",
+                    "write_prefixes": ["robot/"],
+                },
                 "readonly": {
                     "github": "outsider/readonly",
-                    "write_prefixes": ["robot/"],
                 },
             },
             "upstream-secret" * 4,

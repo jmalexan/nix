@@ -39,8 +39,9 @@ maintenance SSH tunnel is needed for releases.
 Public repos can be cloned over HTTPS. Use `git-broker` for owner repositories
 covered by the GitHub App. It can push `robot/*` branches
 and open pull requests in those repositories without phone approval.
-The default branch is protected. Collaborator repositories listed by the broker
-are read-only. See `git-broker repositories` and the Nix repository's broker
+The default branch is protected. Collaborator pushes require an explicitly allowed branch prefix and one-use
+phone approval for the exact update. Use `git-broker push --reason ...`.
+See `git-broker repositories` and the Nix repository's broker
 documentation. Broker access does not authorize work outside the requested scope.
 Do not fall back to personal GitHub/SSH credentials, forward an SSH agent, or
 assume another repo is authorized because its URL is known.

@@ -354,3 +354,48 @@ def test_github_app_mints_for_one_owned_repository(repository, monkeypatch):
             "permissions": {"contents": "write", "pull_requests": "write"},
         },
     )
+
+
+def test_collaborator_push_requires_exact_one_use_approval(repository, tmp_path):
+    import time
+
+    backend, local, upstream = repository
+    commit, bundle = commit_bundle(local, tmp_path)
+    params = {"branch": "robot/work", "commit": commit, "expected": "0" * 40}
+    scope = {"repository": "outsider/project", **params}
+    headers = {"Authorization": "Bearer " + "c" * 32}
+
+    class Gate:
+        def __init__(self):
+            self.available = True
+            self.finishes = []
+
+        def claim(self, approval, requested):
+            if approval != "p" * 24 or requested != scope or not self.available:
+                raise BrokerError(403, "No exact approval")
+            self.available = False
+            return time.time() + 60
+
+        def finish(self, approval, outcome):
+            self.finishes.append((approval, outcome))
+
+    gate = Gate()
+    api = TestClient(create_app(backend, "c" * 32, approval_gate=gate))
+    path = "/v1/repositories/collaborator/push"
+
+    def push(**extra):
+        return api.post(
+            path,
+            params={**params, **extra},
+            headers=headers,
+            content=bundle.read_bytes(),
+        )
+
+    assert push().status_code == 403
+    assert push(approval="p" * 24, branch="robot/other").status_code == 403
+    assert gate.available
+    assert push(approval="p" * 24).status_code == 200
+    assert gate.finishes == [("p" * 24, "completed")]
+    assert git(upstream, "rev-parse", "robot/work") == commit
+    assert push(approval="p" * 24).status_code == 409
+    assert backend.credential(backend.repo("collaborator")) == backend.github_token

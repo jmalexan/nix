@@ -90,7 +90,9 @@ def main():
     sub.add_parser("fetch")
     push = sub.add_parser("push")
     push.add_argument("branch", nargs="?")
-    push.add_argument("--reason", help="Optional description for existing callers")
+    push.add_argument(
+        "--reason", help="Required for phone-approved collaborator pushes"
+    )
     review = sub.add_parser("review")
     review.add_argument("--title", required=True)
     review.add_argument("--body-file", type=Path)
@@ -177,9 +179,45 @@ def main():
                         else "0" * 40
                     )
                     local_git("bundle", "create", str(bundle), "refs/heads/" + branch)
-                    query = urlencode(
-                        {"branch": branch, "commit": commit, "expected": expected}
-                    )
+                    params = {"branch": branch, "commit": commit, "expected": expected}
+                    policy = client.call("/v1/repositories").get(alias)
+                    if policy and policy.get("approval_required"):
+                        if not branch.startswith(tuple(policy["write_prefixes"])):
+                            raise ValueError("Branch is outside allowed namespaces")
+                        if not args.reason:
+                            raise ValueError("Collaborator pushes require --reason")
+                        from .request import request_approval
+
+                        scope = {
+                            "repository": policy["github"],
+                            "branch": branch,
+                            "commit": commit,
+                            "expected": expected,
+                        }
+                        approval = request_approval(
+                            os.environ.get(
+                                "GIT_BROKER_APPROVAL_ORIGIN",
+                                "https://approve.nasa.jmalexan.com",
+                            ),
+                            Path(
+                                os.environ.get(
+                                    "NASA_APPROVAL_REQUESTER_FILE",
+                                    str(
+                                        Path.home()
+                                        / ".local/share/nasa-access/requester"
+                                    ),
+                                )
+                            )
+                            .read_text()
+                            .strip(),
+                            scope,
+                            args.reason,
+                            link_origin=os.environ.get(
+                                "GIT_BROKER_APPROVAL_LINK_ORIGIN", "https://approve"
+                            ),
+                        )
+                        params["approval"] = approval
+                    query = urlencode(params)
                     result = client.call(
                         "/v1/repositories/" + quote(alias, safe="") + "/push?" + query,
                         body=bundle,
