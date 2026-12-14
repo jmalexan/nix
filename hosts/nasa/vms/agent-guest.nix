@@ -252,6 +252,7 @@ in
   };
   environment.systemPackages = [
     pkgs-unstable.pi-coding-agent
+    pkgs-unstable.nodejs # Pi invokes npm to install and update packages.
     pkgs-unstable.codex
     claude-code-pkg
     # robots is the sandbox. Keep these defaults guest-only and leave user
