@@ -37,7 +37,7 @@ in
     bookorbit-postgres = {
       # BookOrbit 2.2+ ships PostgreSQL 18 with pgvector. Keep this major pinned:
       # changing it requires a dump into a fresh data directory and restore.
-      image = "docker.io/pgvector/pgvector:pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782";
+      image = "docker.io/pgvector/pgvector:pg18@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d";
       autoStart = true;
       environment = {
         POSTGRES_USER = "bookorbit";
@@ -71,7 +71,7 @@ in
 
     bookorbit = {
       # External HTTP metadata providers require BookOrbit 3.6.0+.
-      image = "ghcr.io/bookorbit/bookorbit:3.11.0@sha256:4ae50b649a3625a799761bbdf9dfb8fff8e6ea83cb83a09df5f2bcd68b4e243e";
+      image = "ghcr.io/bookorbit/bookorbit:3.12.0@sha256:c0f918854cfe3c19f2e7f0480e38ddadb0a577d182c902ecc7f0dffc0e634a92";
       autoStart = true;
       dependsOn = [ "bookorbit-postgres" ];
       # Eufy already occupies host port 3000; nginx fronts this private port.
