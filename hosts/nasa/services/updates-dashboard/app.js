@@ -370,7 +370,8 @@ function containerResultCovers(result, service = null) {
 function pullRequestControl(kind, target, labels = {}, service = null) {
   const ownResult = actions().pullRequests?.[resultKey(kind, target)];
   const ownIsRelevant =
-    kind !== "container" || containerResultCovers(ownResult, service);
+    (kind !== "container" || containerResultCovers(ownResult, service)) &&
+    (kind !== "nix" || ownResult?.status !== "merged");
   const ownIsActive =
     ownIsRelevant &&
     ["queued", "running", "complete", "open", "merged"].includes(

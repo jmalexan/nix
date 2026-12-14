@@ -46,6 +46,20 @@ test("Updates password enrollment, remembered session, protected actions and log
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+  const forecast = page.getByRole("region", { name: "Nix package forecast" });
+  await expect(
+    forecast.getByRole("link", { name: "View merged PR" }),
+  ).toHaveCount(0);
+  const prResponse = page.waitForResponse((r) =>
+    r.url().endsWith("/api/actions"),
+  );
+  await forecast
+    .getByRole("button", { name: "Create PR", exact: true })
+    .click();
+  expect((await prResponse).status()).toBe(202);
+  await expect(
+    forecast.getByRole("button", { name: "Creating…" }),
+  ).toBeDisabled();
   await page.screenshot({
     path: "/tmp/updates-authenticated.png",
     fullPage: true,
