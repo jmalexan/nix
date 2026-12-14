@@ -97,6 +97,20 @@ Keep one release in flight at a time. Deployment jobs serialize per host and
 never cancel an activation already running; GitHub may replace an older pending
 job if several releases are queued.
 
+### NASA deployments that need a reboot
+
+CI compares the proposed kernel, kernel modules (including NVIDIA), initrd,
+and kernel parameters with the generation NASA actually booted. When any
+differ, CI stages the tested revision for the next boot and stops before the
+live switch. The failed job is labeled **NASA reboot required** in the Check
+run and the summary shows the staged commit and recovery command.
+
+During a maintenance window, run `sudo systemctl reboot` on NASA. This briefly
+interrupts NASA services and the robots VM. Once NASA is back, run **Check →
+Run workflow** on `main` with host `nasa` to verify activation. For NVIDIA
+updates, also check `nvidia-smi` and `systemctl is-active docker-frigate.service`
+on NASA.
+
 ### Single host evaluation
 
 Repository checks build on the runner without a persistent Nix store cache or a
