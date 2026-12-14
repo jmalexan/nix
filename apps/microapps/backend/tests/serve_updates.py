@@ -40,6 +40,16 @@ if __name__ == "__main__":
         (reports / "releases.json").write_text(
             json.dumps({"checkedAt": "2026-11-06T12:00:00Z", "items": []})
         )
+        (reports / "nix.json").write_text(
+            json.dumps({"status": "ok", "inputsChanged": True})
+        )
+        (reports / "github-app-key").write_text("browser-test-placeholder")
+        (reports / "pr-results").mkdir()
+        (reports / "pr-results" / "nix--nix.json").write_text(
+            json.dumps(
+                {"status": "merged", "url": "https://github.com/example/repo/pull/98"}
+            )
+        )
         app = create_app(
             Settings(
                 "http://localhost:5174",
