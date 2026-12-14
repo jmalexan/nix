@@ -309,7 +309,7 @@ in
                   "push"
                   "review"
                 ];
-                write_policy = "Owner repositories only; robot/* branch pushes and same-repository reviews without phone approval; default branch protected";
+                write_policy = "Owner robot/* pushes and same-repository reviews without phone approval; allowlisted collaborator branch pushes require exact phone approval; default branches protected";
                 default_delivery = "follow-user-request";
               };
             }
