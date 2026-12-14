@@ -26,8 +26,8 @@ ACTION_USE = re.compile(
 )
 
 
-def utc_now():
-    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+def utc_now(*, timespec="seconds"):
+    return dt.datetime.now(dt.timezone.utc).isoformat(timespec=timespec)
 
 
 def atomic_json(path, value):
@@ -251,7 +251,7 @@ def newest_action_ref(git, action, current_ref):
 
 
 def actions_scan(args):
-    checked_at = utc_now()
+    checked_at = utc_now(timespec="microseconds")
     output_path = Path(args.output)
     try:
         with tempfile.TemporaryDirectory(prefix="actions-update-scan.") as root:
@@ -795,13 +795,19 @@ def publish_pull_request(args, checkout, title, body, target):
             method="POST",
             payload={"title": title, "body": body, "head": branch, "base": "main"},
         )
-        github_request(
-            token,
-            args.github_repository,
-            f"/pulls/{pull['number']}/requested_reviewers",
-            method="POST",
-            payload={"reviewers": ["jmalexan"]},
-        )
+        try:
+            github_request(
+                token,
+                args.github_repository,
+                f"/pulls/{pull['number']}/requested_reviewers",
+                method="POST",
+                payload={"reviewers": ["jmalexan"]},
+            )
+        except (OSError, RuntimeError, ValueError) as error:
+            print(
+                f"Could not request review for PR #{pull['number']}: {error}",
+                file=sys.stderr,
+            )
         return pull_request_result(pull)
 
 
@@ -977,6 +983,8 @@ def container_result_matches(result, current_updates, inventory):
 
 def pr_status(args):
     candidates = []
+    merged_actions = {}
+    actions_report = optional_json(Path(args.state) / "actions.json", {})
     visible_keys = visible_pull_request_keys(args.state, args.inventory)
     inventory = optional_json(args.inventory, {"services": []}).get("services", [])
     container_updates = current_container_updates(args.state)
@@ -997,28 +1005,47 @@ def pr_status(args):
         result = optional_json(path, {})
         if result.get("status") in ("complete", "open") and result.get("url"):
             candidates.append((path, result))
-    if not candidates:
-        return
+        elif result.get("kind") == "action" and result.get("status") == "merged":
+            refresh_requested = result.get("actionsRefreshRequestedAt")
+            if not refresh_requested:
+                merged_actions[path] = result
+            elif (
+                actions_report.get("status") in ("ok", "partial")
+                and actions_report.get("checkedAt", "") > refresh_requested
+            ):
+                # A refreshed report can already contain a newer update for this action.
+                path.unlink(missing_ok=True)
 
-    with app_token(args.app_key) as token:
-        query = urlencode(
-            {
-                "state": "all",
-                "sort": "updated",
-                "direction": "desc",
-                "per_page": 100,
-            }
-        )
-        pulls = github_request(token, args.github_repository, f"/pulls?{query}")
-        by_url = {pull["html_url"]: pull for pull in pulls}
-        for path, result in candidates:
-            pull = by_url.get(result.get("url"))
-            if not pull:
-                continue
-            status = pull_request_state(pull)
-            if result.get("status") != status:
-                result["status"] = status
-                atomic_json(path, result)
+    if candidates:
+        with app_token(args.app_key) as token:
+            query = urlencode(
+                {
+                    "state": "all",
+                    "sort": "updated",
+                    "direction": "desc",
+                    "per_page": 100,
+                }
+            )
+            pulls = github_request(token, args.github_repository, f"/pulls?{query}")
+            by_url = {pull["html_url"]: pull for pull in pulls}
+            for path, result in candidates:
+                pull = by_url.get(result.get("url"))
+                if not pull:
+                    continue
+                status = pull_request_state(pull)
+                if result.get("status") != status:
+                    result["status"] = status
+                    atomic_json(path, result)
+                    if status == "merged" and result.get("kind") == "action":
+                        merged_actions[path] = result
+
+    if merged_actions:
+        requested_at = utc_now(timespec="microseconds")
+        trigger = Path(args.state) / "triggers" / "actions"
+        atomic_json(trigger, {"requestedAt": requested_at})
+        for path, result in merged_actions.items():
+            result["actionsRefreshRequestedAt"] = requested_at
+            atomic_json(path, result)
 
 
 def parser():
