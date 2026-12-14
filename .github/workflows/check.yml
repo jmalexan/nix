@@ -187,9 +187,9 @@ jobs:
               {
                 echo "### NASA reboot required"
                 echo
-                printf 'Revision `%s` is staged for the next boot.\n\n' "$DEPLOY_REVISION"
-                echo 'Run `sudo systemctl reboot` on NASA during a maintenance window. NASA services and the robots VM will briefly go offline.'
-                echo 'After NASA comes back, run **Check → Run workflow** on `main` with host set to `nasa` to verify activation.'
+                printf "Revision \`%s\` is staged for the next boot.\n\n" "$DEPLOY_REVISION"
+                echo "Run \`sudo systemctl reboot\` on NASA during a maintenance window. NASA services and the robots VM will briefly go offline."
+                echo "After NASA comes back, run **Check → Run workflow** on \`main\` with host set to \`nasa\` to verify activation."
               } >> "$GITHUB_STEP_SUMMARY"
             fi
             exit "$status"
