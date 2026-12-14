@@ -136,6 +136,7 @@ let
               cmp /home/robot/.claude/CLAUDE.md /etc/robot/AGENTS.md
               cmp /home/robot/.pi/agent/AGENTS.md /etc/robot/AGENTS.md
               /run/current-system/sw/bin/pi --version
+              /run/current-system/sw/bin/npm --version
               test -s /etc/robot/systems.md
               test -s /etc/robot/repositories.json
               test -d /home/robot/dev
