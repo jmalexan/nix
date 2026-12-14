@@ -303,6 +303,113 @@ class DashboardTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "already covers"):
                 handler.queue_pull_request("container", "app")
 
+    def test_published_pull_survives_review_request_failure(self):
+        pull = {
+            "state": "open",
+            "number": 115,
+            "html_url": "https://github.com/example/repo/pull/115",
+        }
+        with tempfile.TemporaryDirectory() as root:
+            checkout = Path(root)
+            (checkout / "workflow.yml").write_text(
+                "uses: cachix/install-nix-action@v32"
+            )
+            args = SimpleNamespace(
+                git="git", app_key="key", github_repository="example/repo"
+            )
+            with (
+                mock.patch.object(
+                    reporter, "run", side_effect=["workflow.yml", "base"]
+                ),
+                mock.patch.object(
+                    reporter,
+                    "github_request",
+                    side_effect=[
+                        [],
+                        {"tree": {"sha": "base-tree"}},
+                        {"sha": "blob"},
+                        {"sha": "tree"},
+                        {"sha": "commit"},
+                        {},
+                        pull,
+                        RuntimeError("GitHub API returned HTTP 422"),
+                    ],
+                ) as request,
+            ):
+                result = reporter.publish_pull_request(
+                    args, checkout, "title", "body", "action"
+                )
+        self.assertEqual(result, reporter.pull_request_result(pull))
+        self.assertEqual(request.call_args.args[2], "/pulls/115/requested_reviewers")
+
+    def test_merged_action_refreshes_report_once_and_releases_next_update(self):
+        for initial_status in ("open", "merged"):
+            with (
+                self.subTest(initial_status=initial_status),
+                tempfile.TemporaryDirectory() as root,
+            ):
+                state = Path(root)
+                results = state / "pr-results"
+                target = "cachix/install-nix-action"
+                path = results / f"{reporter.result_key('action', target)}.json"
+                url = "https://github.com/example/repo/pull/115"
+                item = {
+                    "name": target,
+                    "status": "update",
+                    "currentRef": "v31",
+                    "availableRef": "v32",
+                }
+                report = state / "actions.json"
+                reporter.atomic_json(report, {"items": [item]})
+                reporter.atomic_json(
+                    path,
+                    {
+                        "kind": "action",
+                        "target": target,
+                        "status": initial_status,
+                        "url": url,
+                    },
+                )
+                args = SimpleNamespace(
+                    state=state,
+                    results=results,
+                    inventory=state / "inventory.json",
+                    app_key="key",
+                    github_repository="example/repo",
+                )
+                trigger = state / "triggers" / "actions"
+                with mock.patch.object(
+                    reporter,
+                    "github_request",
+                    return_value=[
+                        {
+                            "html_url": url,
+                            "state": "closed",
+                            "merged_at": "2026-12-14T16:50:24Z",
+                        }
+                    ],
+                ) as request:
+                    reporter.pr_status(args)
+                    self.assertEqual(request.call_count, int(initial_status == "open"))
+                    self.assertTrue(trigger.exists())
+                    self.assertEqual(json.loads(path.read_text())["status"], "merged")
+                    trigger.unlink()
+                    reporter.pr_status(args)
+                    self.assertFalse(trigger.exists())
+                    self.assertTrue(path.exists())
+                    item.update(currentRef="v32", availableRef="v33")
+                    reporter.atomic_json(
+                        report,
+                        {
+                            "status": "ok",
+                            "checkedAt": "2099-01-01T00:00:00.000000+00:00",
+                            "items": [item],
+                        },
+                    )
+                    reporter.pr_status(args)
+                    self.assertFalse(path.exists())
+                    self.assertFalse(trigger.exists())
+
     def test_closed_pull_request_state_is_refreshed_only_when_visible(self):
         with tempfile.TemporaryDirectory() as root:
             root = Path(root)
