@@ -249,6 +249,9 @@ in
     max-jobs = 1;
     cores = 2;
     auto-optimise-store = false;
+    # Leave headroom for builds and working files on the shared 64 GiB root disk.
+    min-free = 8 * 1024 * 1024 * 1024;
+    max-free = 16 * 1024 * 1024 * 1024;
   };
   environment.systemPackages = [
     # robots is the sandbox. Keep these defaults guest-only and leave user
