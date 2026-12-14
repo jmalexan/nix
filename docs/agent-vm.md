@@ -9,6 +9,9 @@ separate clones and Git branches to move changes between environments.
 
 - 2 vCPUs, an 8 GiB guest RAM ceiling, a 64 GiB sparse persistent root disk in
   `/var/lib/microvms/robots/root.img`, and its own writable Nix store.
+  During builds, the guest Nix daemon starts garbage collection below 8 GiB
+  free and tries to recover to 16 GiB using unreferenced store paths. Active
+  profiles and other garbage-collection roots are retained.
 - The virtio balloon device enables free-page reporting: the guest returns
   unused pages to NASA automatically and can use them again on demand. The guest
   always sees 8 GiB; there is no host-side controller adjusting its visible RAM.
