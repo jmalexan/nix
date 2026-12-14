@@ -251,6 +251,9 @@ in
     auto-optimise-store = false;
   };
   environment.systemPackages = [
+    pkgs-unstable.pi-coding-agent
+    pkgs-unstable.codex
+    claude-code-pkg
     # robots is the sandbox. Keep these defaults guest-only and leave user
     # config/auth files alone. Explicit CLI options can select stricter modes.
     (lib.hiPrio (
@@ -286,6 +289,7 @@ in
       imports = [ ../../../home/linux.nix ];
       home.file.".codex/AGENTS.md".source = ./context/AGENTS.md;
       home.file.".claude/CLAUDE.md".source = ./context/AGENTS.md;
+      home.file.".pi/agent/AGENTS.md".source = ./context/AGENTS.md;
       home.file."dev/README.md".text =
         "# Workspace\n\nRun `robot-guide` for tools, systems, and repository access.\n";
     };

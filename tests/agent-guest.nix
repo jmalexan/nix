@@ -134,6 +134,8 @@ let
               curl --fail --silent --retry 30 --retry-connrefused --retry-delay 1 --max-time 2 http://127.0.0.1:${toString config.services.gitBroker.port}/health | grep -F '"status":"ok"'
               cmp /home/robot/.codex/AGENTS.md /etc/robot/AGENTS.md
               cmp /home/robot/.claude/CLAUDE.md /etc/robot/AGENTS.md
+              cmp /home/robot/.pi/agent/AGENTS.md /etc/robot/AGENTS.md
+              /run/current-system/sw/bin/pi --version
               test -s /etc/robot/systems.md
               test -s /etc/robot/repositories.json
               test -d /home/robot/dev

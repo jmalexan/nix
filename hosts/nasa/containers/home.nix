@@ -2,8 +2,6 @@
   config,
   lib,
   pkgs,
-  pkgs-unstable,
-  claude-code-pkg,
   home-manager-stable,
   rex,
   vars,
@@ -42,9 +40,7 @@
         home-manager-stable.nixosModules.home-manager
       ];
 
-      _module.args = { inherit pkgs-unstable claude-code-pkg; };
       networking.hostName = "home";
-      programs.agentTools.enable = false;
 
       # Serve Rex without a TUN device or extra container device permissions.
       services.tailscale.interfaceName = "userspace-networking";
