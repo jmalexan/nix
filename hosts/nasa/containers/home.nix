@@ -81,6 +81,7 @@
       services.resolved.enable = true;
 
       networking.firewall.allowedTCPPorts = [ 22 ];
+      networking.firewall.trustedInterfaces = [ "eth0" ];
 
       programs.nix-ld.enable = true;
 
