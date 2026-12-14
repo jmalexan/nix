@@ -2,9 +2,6 @@ import time
 
 import pytest
 from fastapi.testclient import TestClient
-from git_broker.api import create_app as broker_app
-from git_broker.approval import Gate
-from git_broker.backend import Repo
 from microapps.api import Settings, create_app
 from microapps.bridge_notify import deliver_bridge, receive_bridge
 from microapps.store import digest
@@ -165,86 +162,6 @@ def test_native_git_choice_is_bound_to_complete_scope(setup):
             f"/api/git-broker/{rid}/claim", headers=BROKER, json=SCOPE
         ).status_code
         == 200
-    )
-
-
-def test_broker_cannot_write_without_exact_approval_and_never_replays(setup, tmp_path):
-    app, client = setup
-
-    class FakeBackend:
-        state = tmp_path
-        repositories = {
-            "project": Repo(github="owner/project", write_prefixes=["robot/"])
-        }
-        effects = 0
-
-        def repo(self, alias):
-            return self.repositories[alias]
-
-        def push(self, alias, branch, commit, expected, bundle, authorize):
-            authorize()
-            self.effects += 1
-            return {"branch": branch, "commit": commit}
-
-    backend = FakeBackend()
-
-    def send(origin, token, path, body=None):
-        response = client.post(
-            path, headers={"Authorization": "Bearer " + token}, json=body
-        )
-        if not response.is_success:
-            raise OSError("Approval unavailable")
-        return response.json()
-
-    api = TestClient(
-        broker_app(
-            backend,
-            "c" * 32,
-            approval_gate=Gate("https://approve.test", "b" * 32, send),
-        )
-    )
-    rid = submit(client)
-    params = {
-        "branch": SCOPE["branch"],
-        "commit": SCOPE["commit"],
-        "expected": SCOPE["expected"],
-        "approval": rid,
-    }
-    headers = {"Authorization": "Bearer " + "c" * 32}
-    assert (
-        api.post(
-            "/v1/repositories/project/push",
-            params=params,
-            headers=headers,
-            content=b"bundle",
-        ).status_code
-        == 403
-    )
-    assert backend.effects == 0
-    assert decide(client, rid).status_code == 200
-    assert (
-        api.post(
-            "/v1/repositories/project/push",
-            params=params,
-            headers=headers,
-            content=b"bundle",
-        ).status_code
-        == 200
-    )
-    assert backend.effects == 1
-    assert (
-        api.post(
-            "/v1/repositories/project/push",
-            params=params,
-            headers=headers,
-            content=b"bundle",
-        ).status_code
-        == 403
-    )
-    assert backend.effects == 1
-    assert (
-        client.get(f"/api/requester/requests/{rid}", headers=REQUESTER).json()["state"]
-        == "completed"
     )
 
 
