@@ -12,16 +12,19 @@
 - Memory: free-page reporting returns unused guest pages to NASA automatically;
   the guest always sees 8 GiB, but host RAM is shared and not reserved. Compressed
   swap (up to 2 GiB logical capacity) buffers brief concurrent-agent/build spikes.
-- Tools: Git, Nix/flakes, fish, direnv, tmux, Codex, Claude Code, bubblewrap,
+- Tools: Git, Nix/flakes, fish, direnv, tmux, Codex, Claude Code, Pi, bubblewrap,
   `github-bot`, and `nasa-approved-access`. Use a project's Nix development shell
   or `nix shell` for additional tools. The account has no sudo.
 - Context: `robot-guide` prints this reference. Global Codex instructions are in
-  `~/.codex/AGENTS.md`; Claude Code reads the same guide as `~/.claude/CLAUDE.md`.
+  `~/.codex/AGENTS.md`. Claude Code reads the same guide from `~/.claude/CLAUDE.md`
+  and Pi reads it from `~/.pi/agent/AGENTS.md`.
   Start a new agent session after changing the deployed guide. A non-default
   `CODEX_HOME` needs equivalent instructions; do not copy personal auth/config.
 - These files are versioned in `jmalexan/nix` under `hosts/nasa/vms/context/` and
   installed by Nix/Home Manager. Propose lasting updates there, not by editing
   generated symlinks. Store project-specific knowledge inside that project.
+
+Run `pi` from a project directory and use `/login` to connect a model provider.
 
 ## Git repositories
 
