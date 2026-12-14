@@ -235,19 +235,23 @@ def test_default_branch_inside_write_namespace_is_protected(repository, tmp_path
     assert git(upstream, "rev-parse", "robot/default") == base
 
 
-@pytest.mark.parametrize("provider", ["github", "gitlab"])
-def test_create_review_only_for_owned_work_branches(repository, monkeypatch, provider):
+def test_legacy_token_never_authorizes_a_push(repository, tmp_path):
+    backend, local, _ = repository
+    backend.provider.app = None
+    commit, bundle = commit_bundle(local, tmp_path)
+    assert backend.credential(backend.repo("project")) == backend.github_token
+    with pytest.raises(BrokerError) as failure:
+        backend.push("project", "robot/work", commit, "0" * 40, bundle)
+    assert failure.value.status == 403
+
+
+def test_create_review_only_for_owned_work_branches(repository, monkeypatch):
     backend, _, _ = repository
-    backend.repositories["project"] = Repo(
-        **{provider: "owner/project"}, write_prefixes=["robot/"]
-    )
-    backend.write_owners["gitlab.com"] = {"owner"}
-    backend.gitlab_tokens["owner/project"] = "gitlab-secret" * 4
     calls = []
 
     def create(url, token, body):
         calls.append((url, token, body))
-        return {"number": 23, "iid": 23}
+        return {"number": 23}
 
     monkeypatch.setattr(backend.provider, "call", create)
     api = TestClient(create_app(backend, "c" * 32))
@@ -266,19 +270,19 @@ def test_create_review_only_for_owned_work_branches(repository, monkeypatch, pro
         json={"branch": "robot/work", "title": "Propose change"},
     )
     assert response.status_code == 200
-    assert response.json()["url"].endswith("/23")
-    assert len(calls) == 1
-    url, token, body = calls[0]
-    if provider == "github":
-        assert url == "https://api.github.com/repos/owner/project/pulls"
-        assert token == backend.github_token
-        assert body["base"] == "main"
-    else:
-        assert (
-            url == "https://gitlab.com/api/v4/projects/owner%2Fproject/merge_requests"
+    assert response.json()["url"] == "https://github.com/owner/project/pull/23"
+    assert calls == [
+        (
+            "https://api.github.com/repos/owner/project/pulls",
+            "installation-token",
+            {
+                "head": "robot/work",
+                "base": "main",
+                "title": "Propose change",
+                "body": "",
+            },
         )
-        assert token == backend.gitlab_tokens["owner/project"]
-        assert body["target_branch"] == "main"
+    ]
 
 
 def test_git_timeout_kills_the_entire_helper_process_group(repository, monkeypatch):
@@ -326,7 +330,7 @@ def test_github_app_mints_for_one_owned_repository(repository, monkeypatch):
     )
     backend, _, _ = repository
     backend.provider = provider
-    assert backend.repo("github.new-repo").path == "owner/new-repo"
+    assert backend.repo("github.new-repo").github == "owner/new-repo"
     with pytest.raises(BrokerError):
         backend.repo("github.outsider/new-repo")
 

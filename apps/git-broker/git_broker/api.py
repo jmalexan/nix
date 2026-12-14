@@ -146,7 +146,7 @@ def from_environment():
         os.environ["GIT_BROKER_STATE"],
         json.loads(Path(os.environ["GIT_BROKER_REPOSITORIES"]).read_text()),
         Path(os.environ["GIT_BROKER_UPSTREAM_TOKEN"]).read_text().strip(),
-        write_owners=json.loads(os.environ.get("GIT_BROKER_WRITE_OWNERS", "{}")),
+        write_owner=os.environ.get("GIT_BROKER_WRITE_OWNER"),
     )
     return create_app(
         backend,

@@ -22,14 +22,8 @@ in
         lib.types.submodule {
           options = {
             github = lib.mkOption {
-              type = lib.types.nullOr lib.types.str;
-              default = null;
+              type = lib.types.str;
               description = "Exact owner/repository on github.com";
-            };
-            gitlab = lib.mkOption {
-              type = lib.types.nullOr lib.types.str;
-              default = null;
-              description = "Exact owner/repository on gitlab.com";
             };
             write_prefixes = lib.mkOption {
               type = lib.types.listOf lib.types.str;
@@ -40,10 +34,10 @@ in
         }
       );
     };
-    writeOwners = lib.mkOption {
-      type = lib.types.attrsOf (lib.types.listOf lib.types.str);
-      default = { };
-      description = "Owner namespaces eligible for writes, keyed by upstream hostname.";
+    writeOwner = lib.mkOption {
+      type = lib.types.str;
+      default = "";
+      description = "GitHub owner namespace eligible for writes.";
     };
     repositoriesFile = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
@@ -86,7 +80,7 @@ in
           if cfg.repositoriesFile == null then "${repositories}" else "%d/repositories";
         GIT_BROKER_CLIENT_TOKEN = "%d/client";
         GIT_BROKER_UPSTREAM_TOKEN = "%d/upstream";
-        GIT_BROKER_WRITE_OWNERS = builtins.toJSON cfg.writeOwners;
+        GIT_BROKER_WRITE_OWNER = cfg.writeOwner;
         GIT_BROKER_MAX_BYTES = toString cfg.maxBundleBytes;
       };
       serviceConfig = {

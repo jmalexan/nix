@@ -10,7 +10,6 @@ import signal
 import subprocess
 import tempfile
 from pathlib import Path
-from urllib.parse import quote
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -22,31 +21,15 @@ ALIAS = r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"
 
 class Repo(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    github: str | None = Field(
-        default=None,
+    github: str = Field(
         pattern=r"^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$",
-    )
-    gitlab: str | None = Field(
-        default=None,
-        pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,254}/[A-Za-z0-9_.-]{1,255}$",
     )
     write_prefixes: list[str] = Field(default_factory=list)
 
-    @property
-    def host(self):
-        return "github.com" if self.github else "gitlab.com"
-
-    @property
-    def path(self):
-        return self.github or self.gitlab
-
     @model_validator(mode="after")
     def valid(self):
-        if bool(self.github) == bool(self.gitlab) or self.path.split("/")[1] in (
-            ".",
-            "..",
-        ):
-            raise ValueError("Specify one exact GitHub or GitLab repository")
+        if self.github.split("/")[1] in (".", ".."):
+            raise ValueError("Specify an exact GitHub repository")
         for prefix in self.write_prefixes:
             if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*/", prefix):
                 raise ValueError("Write prefixes must be top-level branch namespaces")
@@ -60,7 +43,7 @@ class BrokerError(Exception):
 
 
 class Backend:
-    def __init__(self, state, repositories, upstream_token, write_owners=None):
+    def __init__(self, state, repositories, upstream_token, write_owner=None):
         self.state = Path(state).resolve()
         self.state.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.repositories = {
@@ -68,7 +51,7 @@ class Backend:
         }
         if any(not re.fullmatch(ALIAS, alias) for alias in self.repositories):
             raise ValueError("Invalid repository alias")
-        names = [(repo.host, repo.path.lower()) for repo in self.repositories.values()]
+        names = [repo.github.lower() for repo in self.repositories.values()]
         if len(names) != len(set(names)):
             raise ValueError("Each repository must have one alias")
         credentials = (
@@ -78,15 +61,13 @@ class Backend:
         )
         self.github_token = credentials.get("github")
         self.provider = Provider(credentials.get("github_app"))
-        self.gitlab_tokens = {
-            path.lower(): token for path, token in credentials.get("gitlab", {}).items()
-        }
-        self.write_owners = {
-            host: {owner.lower() for owner in owners}
-            for host, owners in (write_owners or {}).items()
-        }
+        self.write_owner = write_owner.lower() if write_owner else None
+        if self.provider.app and self.provider.app["owner"].lower() != self.write_owner:
+            raise ValueError(
+                "The GitHub App owner must match the configured write owner"
+            )
         for repo in self.repositories.values():
-            if repo.github and self.provider.app and self.write_prefixes(repo):
+            if self.write_prefixes(repo):
                 continue
             token = self.credential(repo)
             if (
@@ -110,7 +91,7 @@ class Backend:
                 name = alias.removeprefix("github.")
                 if name not in (".", ".."):
                     repo = Repo(
-                        github=f"{self.provider.app['owner']}/{name}",
+                        github=f"{self.write_owner}/{name}",
                         write_prefixes=["robot/"],
                     )
                     if self.write_prefixes(repo):
@@ -118,30 +99,27 @@ class Backend:
             raise BrokerError(404, "Repository is not allowed") from None
 
     def upstream(self, repo):
-        return f"https://{repo.host}/{repo.path}.git"
+        return f"https://github.com/{repo.github}.git"
 
     def credential(self, repo):
-        if repo.github:
-            if self.provider.app and self.write_prefixes(repo):
-                try:
-                    return self.provider.github_token(repo.path)
-                except ProviderError:
-                    raise BrokerError(
-                        403, "GitHub App could not access repository"
-                    ) from None
-            return self.github_token
-        return self.gitlab_tokens.get(repo.path.lower())
+        if self.write_prefixes(repo):
+            try:
+                return self.provider.github_token(repo.github)
+            except ProviderError:
+                raise BrokerError(
+                    403, "GitHub App could not access repository"
+                ) from None
+        return self.github_token
 
     def write_prefixes(self, repo):
-        owner = repo.path.split("/")[0].lower()
-        return (
-            ["robot/"]
-            if (
-                "robot/" in repo.write_prefixes
-                and owner in self.write_owners.get(repo.host, ())
-            )
-            else []
-        )
+        owner = repo.github.split("/")[0].lower()
+        if (
+            self.provider.app
+            and owner == self.write_owner
+            and "robot/" in repo.write_prefixes
+        ):
+            return ["robot/"]
+        return []
 
     def remote_head(self, repo, cache):
         head = self.git(
@@ -187,13 +165,12 @@ class Backend:
         # Only the selected upstream receives its credential.
         if authenticated is not None:
             repo = authenticated
-            username = "x-access-token" if repo.github else "oauth2"
             value = base64.b64encode(
-                f"{username}:{self.credential(repo)}".encode()
+                f"x-access-token:{self.credential(repo)}".encode()
             ).decode()
             config.append(
                 (
-                    f"http.https://{repo.host}/{repo.path}.git.extraHeader",
+                    f"http.https://github.com/{repo.github}.git.extraHeader",
                     "Authorization: Basic " + value,
                 )
             )
@@ -320,36 +297,15 @@ class Backend:
             )
             if target == branch:
                 raise BrokerError(422, "Source and destination branches must differ")
-            token = self.credential(repo)
-            if repo.github:
-                result = self.provider.call(
-                    "https://api.github.com/repos/" + repo.path + "/pulls",
-                    token,
-                    {"head": branch, "base": target, "title": title, "body": body},
-                )
-                number = result.get("number")
-                url = self.upstream(repo).removesuffix(".git") + f"/pull/{number}"
-            else:
-                result = self.provider.call(
-                    "https://gitlab.com/api/v4/projects/"
-                    + quote(repo.path, safe="")
-                    + "/merge_requests",
-                    token,
-                    {
-                        "source_branch": branch,
-                        "target_branch": target,
-                        "title": title,
-                        "description": body,
-                    },
-                )
-                number = result.get("iid")
-                url = (
-                    self.upstream(repo).removesuffix(".git")
-                    + f"/-/merge_requests/{number}"
-                )
+            result = self.provider.call(
+                "https://api.github.com/repos/" + repo.github + "/pulls",
+                self.credential(repo),
+                {"head": branch, "base": target, "title": title, "body": body},
+            )
+            number = result.get("number")
             if type(number) is not int or number < 1:
                 raise BrokerError(502, "Upstream returned an invalid review number")
-            return {"url": url}
+            return {"url": f"https://github.com/{repo.github}/pull/{number}"}
 
     def push(self, alias, branch, commit, expected, bundle):
         ref = self.writable_ref(self.repo(alias), branch)

@@ -37,8 +37,8 @@ The owner's administrator exemption is not an agent permission. No routine
 maintenance SSH tunnel is needed for releases.
 
 Public repos can be cloned over HTTPS. Use `git-broker` for owner repositories
-covered by the GitHub App or enrolled on GitLab. It can push `robot/*` branches
-and open pull or merge requests in those repositories without phone approval.
+covered by the GitHub App. It can push `robot/*` branches
+and open pull requests in those repositories without phone approval.
 The default branch is protected. Collaborator repositories listed by the broker
 are read-only. See `git-broker repositories` and the Nix repository's broker
 documentation. Broker access does not authorize work outside the requested scope.

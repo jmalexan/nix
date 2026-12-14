@@ -41,10 +41,10 @@ The clone is public. The push example is for an authorized completed change;
 repo's `AGENTS.md` and `docs/deployments.md` when preparing its release PR.
 
 For an owner repository, use `git-broker clone/fetch/push` and
-`git-broker review` once the GitHub App or GitLab project is enrolled.
+`git-broker review` once the GitHub App is installed.
 Public repos can still be cloned over HTTPS. The broker keeps upstream
 credentials on NASA. It permits direct updates only to `robot/*` work branches
-and can open same-repository pull or merge requests. These actions do not
+and can open same-repository pull requests. These actions do not
 require phone approval. Collaborator repositories are read-only. Delivery can
 be a branch only. See docs/git-broker.md in the Nix repository.
 

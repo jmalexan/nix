@@ -25,8 +25,10 @@ class LocalBackend(Backend):
                 },
             },
             "upstream-secret" * 4,
-            write_owners={"github.com": ["owner"]},
+            write_owner="owner",
         )
+        self.provider.app = {"owner": "owner"}
+        self.provider.github_token = lambda path: "installation-token"
         self.local = upstream
 
     def upstream(self, repo):
