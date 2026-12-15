@@ -120,7 +120,7 @@ in
       ];
       extraOptions = [
         "--network=${network}"
-        "--init"
+        # RomM's s6-overlay must run as PID 1; Docker's --init would take its place.
         "--stop-timeout=30"
         "--health-cmd=curl -fsS http://127.0.0.1:8080/api/heartbeat"
         "--health-interval=30s"
