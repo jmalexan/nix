@@ -56,6 +56,18 @@ Keep secrets out of instructions, catalogs, logs, and commits. Ask for missing
 access only when the task needs it, after completing independent authorized work.
 Prefer concise app text and shared UI components. Preserve unrelated user work.
 
+## Pi worktree preference
+
+For tasks that change tracked files, prefer a dedicated Git worktree under
+`/home/robot/dev`. Reuse the current worktree if it already belongs to the task.
+Stay in the current checkout for read-only work, when the user asks to work
+there, or when the task depends on uncommitted changes already there. Never
+stash, move, or overwrite existing changes just to switch worktrees.
+
+Pi's session directory does not change when you create a worktree. Read the
+project instructions there, use explicit worktree paths for file tools and run
+commands from that worktree, and report its path at handoff.
+
 ## Shared project memory
 
 Codex, Claude Code and Pi share the local Engram CLI. From the repository,
