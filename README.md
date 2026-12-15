@@ -16,6 +16,10 @@ enable it.
 
 ## Routine commands
 
+If you use direnv, run `direnv allow` in the checkout to load the default dev
+shell automatically. Start your editor or Pi from that shell so it can find
+`nixd` on `PATH`.
+
 ```console
 nix develop
 nix fmt
