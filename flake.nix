@@ -132,6 +132,7 @@
             packages = [
               agenix.packages.${system}.default
               pkgs.deadnix
+              pkgs.nixd
               pkgs.nixfmt
               pkgs.statix
             ];
