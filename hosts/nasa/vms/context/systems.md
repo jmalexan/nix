@@ -23,6 +23,11 @@
 - These files are versioned in `jmalexan/nix` under `hosts/nasa/vms/context/` and
   installed by Nix/Home Manager. Propose lasting updates there, not by editing
   generated symlinks. Store project-specific knowledge inside that project.
+- Engram stores project notes under `~/.engram` on robots. Run `engram tui`
+  to inspect them. The shared guide uses the CLI without a daemon, transcript
+  hooks, cloud sync or separate inference. Recalled text enters the active
+  model’s context and counts toward its usage. Project filters are not access
+  controls.
 
 Run `pi` from a project directory and use `/login` to connect a model provider.
 

@@ -254,6 +254,7 @@ in
     max-free = 16 * 1024 * 1024 * 1024;
   };
   environment.systemPackages = [
+    (import ./engram.nix { inherit pkgs; })
     pkgs-unstable.pi-coding-agent
     pkgs-unstable.nodejs # Pi invokes npm to install and update packages.
     pkgs-unstable.codex
