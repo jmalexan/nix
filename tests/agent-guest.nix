@@ -135,6 +135,7 @@ let
               cmp /home/robot/.codex/AGENTS.md /etc/robot/AGENTS.md
               cmp /home/robot/.claude/CLAUDE.md /etc/robot/AGENTS.md
               cmp /home/robot/.pi/agent/AGENTS.md /etc/robot/AGENTS.md
+              /run/current-system/sw/bin/engram version
               /run/current-system/sw/bin/pi --version
               /run/current-system/sw/bin/npm --version
               test -s /etc/robot/systems.md
