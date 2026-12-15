@@ -101,9 +101,8 @@ let
     # doorbells, so every extra "connection" is a metered session against
     # Ring's or Google's servers, not a cheap LAN socket.
     go2rtc:
-      # Keep the Nest producer warm across its initial WebRTC renegotiation.
-      # Frigate 0.18 bundles go2rtc 1.9.14, which supports preload directly;
-      # the old standalone go2rtc container is no longer needed.
+      # Keep the Nest stream warm. Existing installs can point this stream
+      # at the Nest-only relay; see docs/frigate-nest.md for cutover.
       preload:
         front_door: "video=h264&audio=opus"
 
@@ -125,10 +124,9 @@ let
           - rtsp://frigate:frigate@host.docker.internal:8555/<RING_DEVICE_ID>_live
 
         # ── Front door: Nest doorbell ─────────────────────────────────────────
-        # Frigate 0.18 bundles go2rtc v1.9.14. That is new enough to support the
-        # preload setting above, so it can own the Nest WebRTC session directly
-        # instead of proxying through a second go2rtc container. Replace all five
-        # placeholders in the live NAS config; see the credential runbook below.
+        # Seed a direct source first so the standalone relay can copy it once
+        # from the live YAML. Replace the five placeholders there, then see
+        # docs/frigate-nest.md to cut over to the relay with the renewal fix.
         #
         # The nest source ignores video/audio URL parameters. Track selection is
         # performed by the preload query above.
@@ -224,8 +222,8 @@ let
       #
       #   * Mains power, so there is no battery to flatten.
       #   * The wired doorbell supports SDM's ExtendWebRtcStream command, so
-      #     go2rtc renews the 5-minute WebRTC session in place and the stream
-      #     survives indefinitely. The BATTERY doorbell cannot do this at all —
+      #     the patched Nest relay can renew the 5-minute WebRTC session more
+      #     than once. The BATTERY doorbell cannot do this at all —
       #     Google's docs are explicit that its streams can only be stopped and
       #     regenerated — which is what makes that model such a poor Frigate
       #     citizen and this one a reasonable choice.
@@ -311,6 +309,8 @@ let
   '';
 in
 {
+  imports = [ ./frigate-nest ];
+
   # ── Frigate NVR ───────────────────────────────────────────────────────────────
   # Object-detection NVR for the RTSP cameras, running from the upstream
   # container image (nixpkgs' services.frigate builds without the TensorRT/ONNX
@@ -506,10 +506,8 @@ in
   # 4. Save and restart Frigate. Then verify the producer from the bundled
   #    go2rtc UI at http://127.0.0.1:1984 (use an SSH tunnel if remote).
   #
-  # When migrating from the retired standalone go2rtc service, also change the
-  # Eufy Security integration's `rtsp_server_address` from 127.0.0.2 to
-  # 127.0.0.1 before deploying this NixOS configuration. Toggle each Eufy camera
-  # off/on afterward so the integration republishes its dynamic stream.
+  # Eufy stays on Frigate's bundled go2rtc at 127.0.0.1. Do not migrate it
+  # to the standalone relay; that service is only for the Nest doorbell.
   #
   # Keep the HA integration regardless of Frigate: go2rtc supplies pixels, but
   # only HA delivers the doorbell-press event over Pub/Sub — and a press is not

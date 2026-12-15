@@ -187,7 +187,10 @@
                   pkgs.findutils
                   pkgs.nixfmt
                   pkgs.nodejs
-                  (pkgs.python3.withPackages (ps: [ ps.cryptography ]))
+                  (pkgs.python3.withPackages (ps: [
+                    ps.cryptography
+                    ps.pyyaml
+                  ]))
                   pkgs.ruff
                 ];
               }
@@ -197,6 +200,9 @@
                 cd source
                 deadnix --fail .
                 find . -name '*.nix' -print0 | xargs -0 nixfmt --check
+                ruff check --select E4,E7,E9,F,I hosts/nasa/services/frigate-nest
+                ruff format --check hosts/nasa/services/frigate-nest
+                PYTHONDONTWRITEBYTECODE=1 python3 hosts/nasa/services/frigate-nest/test_seed.py
                 ruff check --select E4,E7,E9,F,I hosts/nasa/services/updates-dashboard/*.py
                 ruff format --check hosts/nasa/services/updates-dashboard/*.py
                 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest \
