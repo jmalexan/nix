@@ -14,6 +14,10 @@ def seed(frigate: Path, output: Path) -> None:
     if output.exists():
         return
 
+    # Match Frigate's default lookup: config.yml takes precedence, but
+    # existing installs may use config.yaml instead.
+    if not frigate.is_file():
+        frigate = frigate.with_suffix(".yaml")
     with frigate.open() as handle:
         sources = yaml.safe_load(handle)["go2rtc"]["streams"]["front_door"]
     if isinstance(sources, str):
@@ -65,6 +69,10 @@ def seed(frigate: Path, output: Path) -> None:
 if __name__ == "__main__":
     try:
         seed(Path(sys.argv[1]), Path(sys.argv[2]))
+    except FileNotFoundError:
+        sys.exit(
+            "Could not seed the Nest relay: a config file or state directory is missing."
+        )
     except (OSError, ValueError, TypeError, KeyError, yaml.YAMLError):
         # Parser errors can contain the source URL and OAuth credentials.
         sys.exit(

@@ -49,6 +49,26 @@ class SeedTest(unittest.TestCase):
         seed(self.frigate, self.relay)
         self.assertEqual(json.loads(self.relay.read_text()), config)
 
+    def test_falls_back_to_config_yaml(self):
+        self.write_config([SOURCE])
+        alternate = self.frigate.with_suffix(".yaml")
+        self.frigate.rename(alternate)
+        original = alternate.read_bytes()
+        seed(self.frigate, self.relay)
+        self.assertEqual(
+            json.loads(self.relay.read_text())["streams"], {"front_door": [SOURCE]}
+        )
+        self.assertEqual(alternate.read_bytes(), original)
+        self.assertFalse(self.frigate.exists())
+
+    def test_prefers_config_yml_when_both_exist(self):
+        self.frigate.with_suffix(".yaml").write_text("not the active config")
+        self.write_config([SOURCE])
+        seed(self.frigate, self.relay)
+        self.assertEqual(
+            json.loads(self.relay.read_text())["streams"], {"front_door": [SOURCE]}
+        )
+
     def test_rejects_ambiguous_or_unconfigured_sources(self):
         for source in (
             [SOURCE, SOURCE],
