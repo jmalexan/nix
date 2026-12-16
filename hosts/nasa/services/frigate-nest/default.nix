@@ -30,6 +30,8 @@ in
       "frigate-nest-seed.service"
       "docker.service"
     ];
+    # Retry relay startup on deployment when the seeder itself is fixed.
+    restartTriggers = [ ./seed.py ];
     serviceConfig = {
       DynamicUser = true;
       LoadCredential = [ "go2rtc.yaml:${relayConfig}" ];
