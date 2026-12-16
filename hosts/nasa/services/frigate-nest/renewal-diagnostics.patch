@@ -1,0 +1,256 @@
+diff --git a/pkg/nest/api.go b/pkg/nest/api.go
+index 4b31a43..f7fbdfe 100644
+--- a/pkg/nest/api.go
++++ b/pkg/nest/api.go
+@@ -30,6 +30,7 @@ type API struct {
+ 
+ 	extendTimer *time.Timer
+ 	extendStop  chan struct{}
++	diagnostics *streamDiagnostics
+ }
+ 
+ type Auth struct {
+@@ -75,7 +76,7 @@ func NewAPI(clientID, clientSecret, refreshToken string) (*API, error) {
+ 	defer res.Body.Close()
+ 
+ 	if res.StatusCode != 200 {
+-		return nil, errors.New("nest: wrong status: " + res.Status)
++		return nil, requestStatusError(res.StatusCode)
+ 	}
+ 
+ 	var resv struct {
+@@ -299,7 +300,7 @@ func (a *API) ExtendStream() error {
+ 	defer res.Body.Close()
+ 
+ 	if res.StatusCode != 200 {
+-		return errors.New("nest: wrong status: " + res.Status)
++		return requestStatusError(res.StatusCode)
+ 	}
+ 
+ 	var resv struct {
+@@ -478,11 +479,15 @@ func (a *API) StartExtendStreamTimer() {
+ 			case <-timer.C:
+ 				// The OAuth token lives ~1 hour, sessions can live longer
+ 				if time.Now().After(a.ExpiresAt.Add(-30 * time.Second)) {
+-					if err := a.refreshToken(); err != nil {
++					err := a.refreshToken()
++					a.diagnostics.result("token_refresh_check", err, a.ExpiresAt)
++					if err != nil {
+ 						return
+ 					}
+ 				}
+-				if err := a.ExtendStream(); err != nil {
++				err := a.ExtendStream()
++				a.diagnostics.result("renew", err, a.StreamExpiresAt)
++				if err != nil {
+ 					return
+ 				}
+ 				timer.Reset(extendDelay(a.StreamExpiresAt, time.Now()))
+diff --git a/pkg/nest/client.go b/pkg/nest/client.go
+index 52a332e..169daf8 100644
+--- a/pkg/nest/client.go
++++ b/pkg/nest/client.go
+@@ -3,6 +3,7 @@ package nest
+ import (
+ 	"errors"
+ 	"net/url"
++	"os"
+ 	"strings"
+ 	"time"
+ 
+@@ -83,6 +84,12 @@ func (c *WebRTCClient) AddTrack(media *core.Media, codec *core.Codec, track *cor
+ }
+ 
+ func (c *WebRTCClient) Start() error {
++	if diag := c.api.diagnostics; diag != nil {
++		diag.result("session_start", nil, c.api.StreamExpiresAt)
++		done := make(chan struct{})
++		defer close(done)
++		go diag.observe(done)
++	}
+ 	c.api.StartExtendStreamTimer()
+ 	return c.conn.Start()
+ }
+@@ -153,6 +160,9 @@ func rtcConn(nestAPI *API, rawURL, projectID, deviceID string) (*WebRTCClient, e
+ 			return nil, err
+ 		}
+ 
++		if os.Getenv("GO2RTC_NEST_DIAGNOSTICS") == "1" {
++			nestAPI.diagnostics = &streamDiagnostics{id: conn.ID, pc: pc}
++		}
+ 		return &WebRTCClient{conn: conn, api: nestAPI}, nil
+ 	}
+ 
+diff --git a/pkg/nest/diagnostics.go b/pkg/nest/diagnostics.go
+new file mode 100644
+index 0000000..4771ff2
+--- /dev/null
++++ b/pkg/nest/diagnostics.go
+@@ -0,0 +1,95 @@
++package nest
++
++import (
++	"encoding/json"
++	"errors"
++	"fmt"
++	"io"
++	"log"
++	"net"
++	"net/http"
++	"net/url"
++	"time"
++
++	pion "github.com/pion/webrtc/v4"
++)
++
++// Only print numeric counters/statuses and fixed labels. Raw errors may
++// include a URL containing device IDs or other sensitive request details.
++type requestStatusError int
++
++func (e requestStatusError) Error() string {
++	return fmt.Sprintf("nest: wrong status: %d %s", e, http.StatusText(int(e)))
++}
++
++func diagnosticResult(err error) (result string, status int) {
++	if err == nil {
++		return "ok", 0
++	}
++	var statusErr requestStatusError
++	var networkErr net.Error
++	var urlErr *url.Error
++	var syntaxErr *json.SyntaxError
++	var typeErr *json.UnmarshalTypeError
++	switch {
++	case errors.As(err, &statusErr):
++		return "http_error", int(statusErr)
++	case errors.As(err, &networkErr) && networkErr.Timeout():
++		return "timeout", 0
++	case errors.As(err, &urlErr):
++		return "transport_error", 0
++	case errors.As(err, &syntaxErr), errors.As(err, &typeErr), errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
++		return "response_error", 0
++	default:
++		return "error", 0
++	}
++}
++
++type streamDiagnostics struct {
++	id uint32
++	pc *pion.PeerConnection
++}
++
++func (d *streamDiagnostics) result(event string, err error, expiresAt time.Time) {
++	if d == nil {
++		return
++	}
++	result, status := diagnosticResult(err)
++	ttlSeconds := int64(0)
++	if !expiresAt.IsZero() {
++		ttlSeconds = int64(time.Until(expiresAt) / time.Second)
++	}
++	log.Printf("nest_diag session=%d event=%s result=%s http_status=%d ttl_known=%t ttl_seconds=%d",
++		d.id, event, result, status, !expiresAt.IsZero(), ttlSeconds)
++}
++
++func inboundPackets(stats pion.StatsReport) (audio, video uint64) {
++	for _, entry := range stats {
++		track, ok := entry.(pion.InboundRTPStreamStats)
++		if !ok {
++			continue
++		}
++		switch track.Kind {
++		case "audio":
++			audio += uint64(track.PacketsReceived)
++		case "video":
++			video += uint64(track.PacketsReceived)
++		}
++	}
++	return
++}
++
++func (d *streamDiagnostics) observe(done <-chan struct{}) {
++	ticker := time.NewTicker(20 * time.Second)
++	defer ticker.Stop()
++	for {
++		audio, video := inboundPackets(d.pc.GetStats())
++		log.Printf("nest_diag session=%d event=media peer=%s ice=%s audio_packets=%d video_packets=%d",
++			d.id, d.pc.ConnectionState(), d.pc.ICEConnectionState(), audio, video)
++		select {
++		case <-done:
++			return
++		case <-ticker.C:
++		}
++	}
++}
+diff --git a/pkg/nest/diagnostics_test.go b/pkg/nest/diagnostics_test.go
+new file mode 100644
+index 0000000..719d264
+--- /dev/null
++++ b/pkg/nest/diagnostics_test.go
+@@ -0,0 +1,66 @@
++package nest
++
++import (
++	"bytes"
++	"context"
++	"encoding/json"
++	"errors"
++	"log"
++	"net/url"
++	"strings"
++	"testing"
++	"time"
++
++	pion "github.com/pion/webrtc/v4"
++)
++
++func TestDiagnosticResult(t *testing.T) {
++	for _, tt := range []struct {
++		err    error
++		result string
++		status int
++	}{
++		{nil, "ok", 0},
++		{requestStatusError(401), "http_error", 401},
++		{&url.Error{Err: context.DeadlineExceeded}, "timeout", 0},
++		{&url.Error{Err: errors.New("sensitive request details")}, "transport_error", 0},
++		{&json.SyntaxError{}, "response_error", 0},
++		{errors.New("sensitive request details"), "error", 0},
++	} {
++		if result, status := diagnosticResult(tt.err); result != tt.result || status != tt.status {
++			t.Errorf("diagnosticResult: got %s/%d, want %s/%d", result, status, tt.result, tt.status)
++		}
++	}
++}
++
++func TestDiagnosticsDontLogRawErrors(t *testing.T) {
++	var output bytes.Buffer
++	prev := log.Writer()
++	log.SetOutput(&output)
++	t.Cleanup(func() { log.SetOutput(prev) })
++
++	diag := &streamDiagnostics{id: 42}
++	diag.result("renew", &url.Error{
++		URL: "https://example.com/secret-device-id",
++		Err: errors.New("confidential refresh token"),
++	}, time.Time{})
++	line := output.String()
++	if !strings.Contains(line, "nest_diag session=42 event=renew result=transport_error http_status=0 ttl_known=false ttl_seconds=0") {
++		t.Fatal("expected only the safe structured diagnostic fields")
++	}
++	if strings.Contains(line, "secret-device-id") || strings.Contains(line, "refresh token") {
++		t.Fatal("raw error leaked into diagnostic log")
++	}
++}
++
++func TestInboundPacketSummary(t *testing.T) {
++	stats := pion.StatsReport{
++		"video-one": pion.InboundRTPStreamStats{Kind: "video", PacketsReceived: 12},
++		"video-two": pion.InboundRTPStreamStats{Kind: "video", PacketsReceived: 34},
++		"audio":     pion.InboundRTPStreamStats{Kind: "audio", PacketsReceived: 8},
++		"outbound":  pion.OutboundRTPStreamStats{},
++	}
++	if audio, video := inboundPackets(stats); audio != 8 || video != 46 {
++		t.Errorf("inboundPackets = %d audio, %d video; want 8 and 46", audio, video)
++	}
++}
