@@ -26,6 +26,8 @@ buildGoModule {
       url = "https://github.com/AlexxIT/go2rtc/commit/5fa15e74aa5660d794af837fe1d417428ecf7494.patch";
       hash = "sha256-G2HXkksdRZhO5vnVLLKaDNYE+WQMKGS7lVS+diPEi4k=";
     })
+    # Temporary root-cause diagnostics; never log raw Google or Pion errors.
+    ./renewal-diagnostics.patch
   ];
 
   env.CGO_ENABLED = 0;

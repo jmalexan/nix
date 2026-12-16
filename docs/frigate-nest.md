@@ -37,6 +37,34 @@ includes equivalent renewal fixes and passes the live soak below.
    `frigate-nest` for restarts. If convenient, also verify a new front-door clip.
    Local build and startup tests cannot verify Google's live stream extensions.
 
+## Investigate a dropout
+
+The relay temporarily emits `nest_diag` records. These diagnostics don't change
+renewal, retry, or reconnect behavior. From `robots`:
+
+```sh
+nasa-journalctl -u frigate-nest.service -g nest_diag --since '6 hours ago' -o short-iso
+nasa-journalctl -u docker-frigate.service -g 'No frames received from front_door' --since '6 hours ago' -o short-iso
+```
+
+- Start at the most recent `event=session_start`. The numeric `session` is a
+  process-local correlation number, not a Google identifier. It can repeat after
+  a relay restart.
+- `event=renew` reports extension success/failure and the remaining stream
+  lease. `event=token_refresh_check` reports the OAuth refresh attempt (which
+  can reuse an unexpired token) and the remaining token lifetime. `ttl_known=false`
+  means no expiry was available; `http_status=0` means no HTTP error was recorded.
+- `event=media` samples the peer and ICE connection state and cumulative inbound
+  audio/video packet counts every 20 seconds. If renewal failed and counts stopped
+  near the last known expiry, investigate renewal. If renewal succeeded and the
+  peer stayed connected but counts stopped, investigate inbound media delivery.
+  If inbound video counts still rise while Frigate has no frames, look at the
+  relay's track forwarding or restream instead.
+
+The `nest_diag` lines include no stream URLs, device IDs, SDP, raw response bodies,
+credentials, or media. Don't enable full protocol debug logging for this. Remove
+`GO2RTC_NEST_DIAGNOSTICS` from the service once the evidence is collected.
+
 ## Rollback and credential rotation
 
 To roll back the cutover, get the original direct `nest:?...` URL from the
