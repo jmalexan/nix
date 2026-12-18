@@ -34,9 +34,8 @@ application release can restore them cleanly.
 
 ## Immich major upgrades
 
-For [Immich v4](https://immich.app/blog/v4-migration), keep PostgreSQL 14 in
-place. Upgrade PostgreSQL separately, with its own backup and restore rehearsal.
-The v4 rollout changes the server and machine-learning images together and adds
+The [Immich v4 rollout](https://immich.app/blog/v4-migration) kept PostgreSQL 14
+in place. It changed the server and machine-learning images together and added
 an expendable `/var/cache/immich` mount for the server, separate from the ML cache.
 
 - Before merging, verify the latest `database-backup` and Backblaze runs succeeded
@@ -51,6 +50,57 @@ an expendable `/var/cache/immich` mount for the server, separate from the ML cac
   migrated it and a downgrade is needed, stop Immich and restore the pre-upgrade
   dump into a clean database before starting v3. Preserve the current database
   before restoring and account for any uploads or changes since the backup.
+
+## Immich PostgreSQL 14 → 19
+
+Schedule downtime for private Immich and the public gallery. Only the dedicated
+Immich database changes; the host PostgreSQL and BookOrbit are unaffected.
+Do not merge the upgrade PR until the steps below are ready. An authorized NASA
+administrator performs the preflight; deploy through the normal PR workflow.
+
+1. Verify a successful off-site **post-Immich-v4** backup, and check free space
+   on `/Data/smb` (`df -h` and `du -sh` on the Immich database directory).
+   Allow space for another full cluster, the dump and index rebuilds. If no
+   post-v4 backup exists yet, run `sudo systemctl start restic-backups-backblaze.service`
+   while PostgreSQL 14 is still running and check the result before continuing.
+2. Once PR checks are green and the release can go ahead, stop Immich writers
+   and capture a separate pre-upgrade dump. These commands leave Immich stopped
+   and PostgreSQL 14 running. If you abandon the preflight before merging, move
+   the dump out of the expected path, then restart the Immich server and proxy.
+   Take a new dump when rescheduling.
+
+   ```sh
+   sudo systemctl stop docker-immich-public-proxy.service docker-immich-server.service
+   sudo systemctl start database-backup.service
+   sudo bash -euc '
+     cd /Data/smb/Internal/Backups/databases
+     tmp=$(mktemp .immich-pre-pg19.XXXXXX)
+     trap '\''rm -f "$tmp"'\'' EXIT
+     install -m 0600 immich.dump "$tmp"
+     docker exec -i immich-postgres pg_restore --list < "$tmp" > /dev/null
+     mv -T "$tmp" immich-pre-pg19.dump
+   '
+   ```
+
+3. Merge and watch the deployment and `docker-immich-postgres.service` logs.
+   The service refuses to run the migrator without the independent dump. The
+   migrator archives the old cluster as `14.bak`, and PostgreSQL must answer a
+   query as v19 before dependent units can start. If the manually stopped
+   frontend units did not come back, start `docker-immich-public-proxy.service`
+   (which starts the Immich server). Check Immich startup and VectorChord index
+   rebuilding, browse photos, test an upload, and load media from an existing
+   public share. Verify a new database dump and off-site backup under PostgreSQL 19.
+4. In a follow-up PR switch to the regular digest-pinned PostgreSQL 19 image and
+   update the dashboard channel. Keep the old cluster and independent dump until
+   recovery is no longer needed. Do not delete either as part of the migration.
+
+**Rollback:** A Nix generation rollback alone is not sufficient. The migrator
+can drop VectorChord and its indexes on PG14 before it archives that cluster.
+Prefer restoring the independent pre-upgrade dump into a clean cluster using
+the previous PostgreSQL 14 image and the restore outline above. Stop Immich
+writers and preserve the PG19 cluster before restoring; reconcile any writes
+made after cutover. Use a corrective PR to restore the old deployment pins before
+returning the service to normal operation.
 
 ## Robots VM disk
 
