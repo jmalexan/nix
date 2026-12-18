@@ -32,6 +32,26 @@ Always rehearse the exact commands against a disposable database first. A
 successful backup job proves that bytes were stored, not that a particular
 application release can restore them cleanly.
 
+## Immich major upgrades
+
+For [Immich v4](https://immich.app/blog/v4-migration), keep PostgreSQL 14 in
+place. Upgrade PostgreSQL separately, with its own backup and restore rehearsal.
+The v4 rollout changes the server and machine-learning images together and adds
+an expendable `/var/cache/immich` mount for the server, separate from the ML cache.
+
+- Before merging, verify the latest `database-backup` and Backblaze runs succeeded
+  and record the pre-upgrade restic snapshot ID. If it is too old to use for
+  recovery, have an authorized administrator run a fresh backup first.
+- After activation, confirm `/api/server/version` on the private Immich endpoint
+  reports the expected version. Check the server journal for migration or startup
+  errors. Verify browsing, a test upload from a v3 or v4 mobile client, and an
+  existing public share on `photos.jmalexan.com`, including loading an actual
+  photo or video. A proxy health check alone does not test that.
+- Do not assume reverting the image pins downgrades the database schema. If v4
+  migrated it and a downgrade is needed, stop Immich and restore the pre-upgrade
+  dump into a clean database before starting v3. Preserve the current database
+  before restoring and account for any uploads or changes since the backup.
+
 ## Robots VM disk
 
 The daily `restic-backups-backblaze` job includes the 64 GiB sparse robots disk
