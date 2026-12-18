@@ -12,6 +12,7 @@ let
   # image versions must match). See docs/nasa-recovery.md before major upgrades.
   mediaLocation = "/Data/smb/Internal/Services/immich"; # UPLOAD_LOCATION
   dbDataLocation = "/Data/smb/Internal/Services/immich-postgres"; # DB_DATA_LOCATION
+  dbUpgradeDump = "/Data/smb/Internal/Backups/databases/immich-pre-pg19.dump";
   modelCache = "/Data/smb/Internal/Services/immich-model-cache"; # ML model-cache
   serverCache = "/var/cache/immich"; # Re-downloadable server cache, separate from ML
 
@@ -50,17 +51,17 @@ in
   # Docker and the OCI backend are configured once in containers.nix.
 
   virtualisation.oci-containers.containers = {
-    # Dedicated Postgres with the VectorChord/pgvecto-rs image Immich ships and
-    # supports. Replaces the old superuser `immich` role on the host's shared
-    # Postgres — the container's `postgres` user is already a superuser, so
-    # Immich can CREATE EXTENSION without any host-side grant.
+    # The official migrator keeps the same volume and moves the old cluster to
+    # 14.bak. Leave it and the independent pre-upgrade dump in place until the
+    # follow-up verification and image cleanup (see docs/nasa-recovery.md).
     immich-postgres = {
-      image = "ghcr.io/immich-app/postgres:14-vectorchord1.1.1-pgvector0.8.7@sha256:9468f48eb04a6344197e6fafe5a6d95150ff26756b856e27a6ec8fb08cc7f996";
+      image = "ghcr.io/immich-app/postgres:19-vectorchord1.5.0-upgrade@sha256:03b67618e02a099912e96f000ba67774100c86f3c44e84db45bab538fb8dc7e4";
       autoStart = true;
       environment = {
         POSTGRES_USER = "postgres";
         POSTGRES_DB = "immich";
         POSTGRES_INITDB_ARGS = "--data-checksums";
+        PGDATA = "/var/lib/postgresql/data/19";
       };
       environmentFiles = [ config.age.secrets.immich-db-password.path ];
       volumes = [ "${dbDataLocation}:/var/lib/postgresql/data" ];
@@ -152,7 +153,6 @@ in
     # Backend containers come up only after both bridges exist.
     (lib.genAttrs
       (map (n: "docker-${n}") [
-        "immich-postgres"
         "immich-redis"
         "immich-machine-learning"
         "immich-server"
@@ -164,6 +164,7 @@ in
           requires = [ "immich-network.service" ];
         }
         // lib.optionalAttrs (unit == "docker-immich-server") {
+          partOf = [ "docker-immich-postgres.service" ];
           # Docker accepts only one network at container creation. Attach the
           # server to the public-edge bridge after every start. ExecStartPost can
           # race `docker run` before it has created the container, so wait for the
@@ -189,7 +190,40 @@ in
       )
     )
     // {
+      # The upgrade must not start against an unmounted or empty database path.
+      docker-immich-postgres = {
+        after = [ "immich-network.service" ];
+        requires = [ "immich-network.service" ];
+        unitConfig.AssertPathIsMountPoint = "/Data/smb";
+        serviceConfig.TimeoutStartSec = lib.mkForce "30min";
+        preStart = ''
+          if [ -f ${dbDataLocation}/19/PG_VERSION ] && [ "$(<${dbDataLocation}/19/PG_VERSION)" = 19 ]; then
+            exit 0
+          fi
+          if ! { [ -f ${dbDataLocation}/PG_VERSION ] && [ "$(<${dbDataLocation}/PG_VERSION)" = 14 ]; } &&
+             ! { [ -f ${dbDataLocation}/14/PG_VERSION ] && [ "$(<${dbDataLocation}/14/PG_VERSION)" = 14 ]; }; then
+            echo 'No existing Immich PostgreSQL 14 or 19 cluster; refusing to initialize a blank database' >&2
+            exit 1
+          fi
+          if [ ! -s ${dbUpgradeDump} ]; then
+            echo 'Missing pre-upgrade Immich dump; follow docs/nasa-recovery.md before starting the PostgreSQL 19 migrator' >&2
+            exit 1
+          fi
+        '';
+        # pg_upgrade uses a private Unix socket. Wait for the final PG19
+        # server to accept a query over TCP before starting Immich or backups.
+        postStart = ''
+          while ! version="$(${docker} exec immich-postgres sh -ec '
+            PGPASSWORD="$POSTGRES_PASSWORD" PGCONNECT_TIMEOUT=2 psql -XAtq \
+              -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SHOW server_version_num"
+          ' 2>/dev/null)" || [[ "$version" != 19???? ]]; do
+            ${pkgs.coreutils}/bin/sleep 2
+          done
+        '';
+      };
+
       docker-immich-public-proxy = {
+        partOf = [ "docker-immich-server.service" ];
         after = [
           "immich-network.service"
           "docker-immich-server.service"

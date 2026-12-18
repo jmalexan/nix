@@ -101,8 +101,10 @@ let
         pattern = "^[0-9]+\\.[0-9]+\\.[0-9]+-tensorrt$";
       };
       immich-postgres = {
+        # Keep both the database major and this transition's image variant fixed.
+        # Move to the regular PG19 channel in the post-migration cleanup PR.
         kind = "regex";
-        pattern = "^14-vectorchord[0-9]+\\.[0-9]+\\.[0-9]+-pgvector[0-9]+\\.[0-9]+\\.[0-9]+$";
+        pattern = "^19-vectorchord[0-9]+\\.[0-9]+\\.[0-9]+-upgrade$";
       };
       immich-redis = {
         kind = "regex";
