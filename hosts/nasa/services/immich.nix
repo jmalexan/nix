@@ -86,7 +86,7 @@ in
     };
 
     immich-server = {
-      image = "ghcr.io/immich-app/immich-server:v4@sha256:88829492f94adbfd74200408039fb0be870ebeff1c374976a55a8bfdc7f90ed0";
+      image = "ghcr.io/immich-app/immich-server:v4.0.0@sha256:88829492f94adbfd74200408039fb0be870ebeff1c374976a55a8bfdc7f90ed0";
       autoStart = true;
       dependsOn = [
         "immich-postgres"
