@@ -123,7 +123,7 @@ in
     # Smoke-test an existing public share after Immich API upgrades; the proxy
     # health endpoint alone does not exercise album and asset requests.
     immich-public-proxy = {
-      image = "docker.io/alangrainger/immich-public-proxy:4.2.0@sha256:ebf84972652c4cf5a7ef7d2359db35ddca46a5cf17714975abf5a8674b05935d";
+      image = "docker.io/alangrainger/immich-public-proxy:4.3.0@sha256:52c7dbe3e9baeb75f93907a049ad8a8fff434dcde2f6401c6eae884c02798ed0";
       autoStart = true;
       dependsOn = [ "immich-server" ];
       # Port 3000 on the host is already used by eufy-security-ws. Keep the
