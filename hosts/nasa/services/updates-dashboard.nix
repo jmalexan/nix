@@ -87,8 +87,15 @@ let
       digest = if builtins.length digestParts == 2 then builtins.elemAt digestParts 1 else "";
     };
 
-  # Preserve compatibility channels for stateful databases and hardware image
-  # variants. Everything else follows the newest semantic release.
+  # Immich majors need explicit migration review. Only propose exact stable
+  # v4 releases, not rolling aliases such as v4 or release.
+  immichReleaseFilter = {
+    kind = "regex";
+    pattern = "^v4[.][0-9]+[.][0-9]+$";
+  };
+
+  # Preserve compatibility channels for stateful databases, hardware image
+  # variants, and applications with explicit migration requirements.
   versionFilter =
     name:
     {
@@ -100,6 +107,8 @@ let
         kind = "regex";
         pattern = "^[0-9]+\\.[0-9]+\\.[0-9]+-tensorrt$";
       };
+      immich-machine-learning = immichReleaseFilter;
+      immich-server = immichReleaseFilter;
       immich-postgres = {
         # Keep both the database major and this transition's image variant fixed.
         # Move to the regular PG19 channel in the post-migration cleanup PR.
