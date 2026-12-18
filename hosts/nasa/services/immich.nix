@@ -6,13 +6,14 @@
 }:
 let
   # Immich's two application images move together and are pinned to an exact
-  # patch release — NOT a floating `v3`/`release` tag. Under oci-containers a
+  # patch release — NOT a floating major or `release` tag. Under oci-containers a
   # floating tag never changes the systemd unit, so it would neither auto-update
   # nor stay reproducible. Bump both in lockstep (the server and machine-learning
-  # image versions must match). See docs/immich upgrade notes before bumping.
+  # image versions must match). See docs/nasa-recovery.md before major upgrades.
   mediaLocation = "/Data/smb/Internal/Services/immich"; # UPLOAD_LOCATION
   dbDataLocation = "/Data/smb/Internal/Services/immich-postgres"; # DB_DATA_LOCATION
   modelCache = "/Data/smb/Internal/Services/immich-model-cache"; # ML model-cache
+  serverCache = "/var/cache/immich"; # Re-downloadable server cache, separate from ML
 
   docker = "${config.virtualisation.docker.package}/bin/docker";
 
@@ -32,6 +33,7 @@ in
     isSystemUser = true;
   };
   users.groups.immich.gid = 998;
+  systemd.tmpfiles.rules = [ "d ${serverCache} 0750 immich immich -" ];
 
   # Shared by the server and postgres containers. The plaintext must contain
   # both `DB_PASSWORD=<value>` and `POSTGRES_PASSWORD=<value>` (same value under
@@ -75,7 +77,7 @@ in
     };
 
     immich-machine-learning = {
-      image = "ghcr.io/immich-app/immich-machine-learning:v3.4.2@sha256:739405742a79bd7447227c553bb62ed5491aa36acf00bc667af7f9c93b6fae91";
+      image = "ghcr.io/immich-app/immich-machine-learning:v4.0.0@sha256:bf48002b2d1a0e0a63fd4c9d9f43e554fc92c3f488bcf11952f3efe33fb5ca87";
       autoStart = true;
       environment.MACHINE_LEARNING_MODEL_REVISION = "v2";
       volumes = [ "${modelCache}:/cache" ];
@@ -83,7 +85,7 @@ in
     };
 
     immich-server = {
-      image = "ghcr.io/immich-app/immich-server:v3.4.2@sha256:fc880c1bf665b4aab1e74c15e56ab871225989cd546536e6b77e771869af06bd";
+      image = "ghcr.io/immich-app/immich-server:v4.0.0@sha256:88829492f94adbfd74200408039fb0be870ebeff1c374976a55a8bfdc7f90ed0";
       autoStart = true;
       dependsOn = [
         "immich-postgres"
@@ -94,6 +96,7 @@ in
       ports = [ "127.0.0.1:2283:2283" ];
       volumes = [
         "${mediaLocation}:/data"
+        "${serverCache}:/cache"
         "/etc/localtime:/etc/localtime:ro"
       ];
       environment = {
@@ -116,11 +119,9 @@ in
 
     # Read-only public gallery frontend. It deliberately receives no API key,
     # volumes, Docker socket, host networking, or access to the backend network.
-    # nginx/public ingress will be added separately after local compatibility
-    # with the deployed Immich version has been verified.
+    # Smoke-test an existing public share after Immich API upgrades; the proxy
+    # health endpoint alone does not exercise album and asset requests.
     immich-public-proxy = {
-      # IPP 2.x is incompatible with Immich 3.x and crashes while reading
-      # shared-album assets. Keep this on a 3.x release and pin the amd64 image.
       image = "docker.io/alangrainger/immich-public-proxy:4.2.0@sha256:ebf84972652c4cf5a7ef7d2359db35ddca46a5cf17714975abf5a8674b05935d";
       autoStart = true;
       dependsOn = [ "immich-server" ];
