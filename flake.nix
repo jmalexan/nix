@@ -232,6 +232,7 @@
               '';
         }
         // nixpkgs.lib.optionalAttrs (system == linuxSystem) {
+          nest-relay = pkgs.callPackage ./hosts/nasa/services/frigate-nest/package.nix { };
           pihole-health = import ./tests/pihole-health.nix { inherit pkgs; };
           approval-ssh-gate = import ./apps/microapps/tests/gate-vm.nix { inherit pkgs; };
           agent-network = import ./tests/agent-network.nix { inherit pkgs; };

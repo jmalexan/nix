@@ -65,6 +65,25 @@ The `nest_diag` lines include no stream URLs, device IDs, SDP, raw response bodi
 credentials, or media. Don't enable full protocol debug logging for this. Remove
 `GO2RTC_NEST_DIAGNOSTICS` from the service once the evidence is collected.
 
+## Media inactivity watchdog
+
+The Nest-only relay adapts the watchdog from [go2rtc #2516](https://github.com/AlexxIT/go2rtc/pull/2516).
+It checks incoming RTP every five seconds, independent of WebRTC connection
+state. If neither audio nor video packets advance for 30 seconds, it closes
+only that WebRTC peer. go2rtc's existing producer reconnect logic opens its
+replacement; neither Frigate nor the relay process is restarted. A replacement
+that is also silent gets 60 seconds, then 120 seconds on subsequent attempts.
+Any new media resets that per-camera backoff. This doesn't change Google lease
+renewal, affect short pauses, or handle video-only stalls if audio still flows.
+
+To verify a real recovery after deployment, look for `nest_watchdog`, a new
+`event=session_start`, and increasing video packet counts in `nest_diag`. Then
+check that Frigate stops reporting missing front-door frames. A quiet soak tests
+for false triggers but doesn't prove recovery; don't force an outage on NASA
+just to exercise it. To roll back only the watchdog, remove
+`GO2RTC_NEST_MEDIA_WATCHDOG` from the relay unit and deploy; leave the Frigate
+source and renewal patch intact.
+
 ## Rollback and credential rotation
 
 To roll back the cutover, get the original direct `nest:?...` URL from the

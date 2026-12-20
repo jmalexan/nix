@@ -28,6 +28,9 @@ buildGoModule {
     })
     # Temporary root-cause diagnostics; never log raw Google or Pion errors.
     ./renewal-diagnostics.patch
+    # Only the media inactivity watchdog from go2rtc PR #2516, adapted to
+    # use Pion packet statistics and back off across silent sessions.
+    ./media-inactivity-watchdog.patch
   ];
 
   env.CGO_ENABLED = 0;

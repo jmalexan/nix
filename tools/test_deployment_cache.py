@@ -478,6 +478,7 @@ class CheckRunnerTests(unittest.TestCase):
                     "notifications",
                     "git-broker",
                     "backups",
+                    "nest-relay",
                 ]
             ],
         )
@@ -486,7 +487,8 @@ class CheckRunnerTests(unittest.TestCase):
         result = self.run_checks('["agent-guest"]')
         self.assertEqual(result.returncode, 0, result.stderr)
         args = json.loads(result.stdout.splitlines()[-1])
-        self.assertEqual(len(args), 11)
+        self.assertEqual(len(args), 12)
+        self.assertIn(".#checks.x86_64-linux.nest-relay", args)
         self.assertIn(".#checks.x86_64-linux.agent-guest", args)
         self.assertNotIn(".#checks.x86_64-linux.agent-network", args)
 
