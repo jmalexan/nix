@@ -1,0 +1,360 @@
+diff --git a/pkg/nest/client.go b/pkg/nest/client.go
+index 169daf8..d2f8e79 100644
+--- a/pkg/nest/client.go
++++ b/pkg/nest/client.go
+@@ -14,8 +14,9 @@ import (
+ )
+ 
+ type WebRTCClient struct {
+-	conn *webrtc.Conn
+-	api  *API
++	conn     *webrtc.Conn
++	api      *API
++	watchdog *mediaWatchdog
+ }
+ 
+ type RTSPClient struct {
+@@ -91,6 +92,11 @@ func (c *WebRTCClient) Start() error {
+ 		go diag.observe(done)
+ 	}
+ 	c.api.StartExtendStreamTimer()
++	if c.watchdog != nil {
++		done := make(chan struct{})
++		defer close(done)
++		go c.watchdog.run(done, c.conn.Close)
++	}
+ 	return c.conn.Start()
+ }
+ 
+@@ -163,7 +169,11 @@ func rtcConn(nestAPI *API, rawURL, projectID, deviceID string) (*WebRTCClient, e
+ 		if os.Getenv("GO2RTC_NEST_DIAGNOSTICS") == "1" {
+ 			nestAPI.diagnostics = &streamDiagnostics{id: conn.ID, pc: pc}
+ 		}
+-		return &WebRTCClient{conn: conn, api: nestAPI}, nil
++		client := &WebRTCClient{conn: conn, api: nestAPI}
++		if os.Getenv("GO2RTC_NEST_MEDIA_WATCHDOG") == "1" {
++			client.watchdog = &mediaWatchdog{id: conn.ID, pc: pc, backoff: mediaBackoffFor(projectID, deviceID)}
++		}
++		return client, nil
+ 	}
+ 
+ 	return nil, lastErr
+diff --git a/pkg/nest/media_watchdog.go b/pkg/nest/media_watchdog.go
+new file mode 100644
+index 0000000..9e91938
+--- /dev/null
++++ b/pkg/nest/media_watchdog.go
+@@ -0,0 +1,100 @@
++package nest
++
++import (
++	"log"
++	"sync"
++	"sync/atomic"
++	"time"
++
++	pion "github.com/pion/webrtc/v4"
++)
++
++// Adapted from the media inactivity watchdog in go2rtc PR #2516. Sample
++// Pion's synchronized RTP counters, not the concurrently updated Conn.Recv.
++const (
++	watchdogPoll     = 5 * time.Second
++	watchdogSilence  = 30 * time.Second
++	watchdogMaxShift = 2
++)
++
++type mediaBackoff struct {
++	misses atomic.Uint32
++}
++
++func (b *mediaBackoff) timeout() time.Duration {
++	return watchdogSilence << b.misses.Load()
++}
++
++func (b *mediaBackoff) stalled() {
++	for {
++		old := b.misses.Load()
++		if old >= watchdogMaxShift || b.misses.CompareAndSwap(old, old+1) {
++			return
++		}
++	}
++}
++
++// Keep the backoff across producer replacements, independently per camera.
++// This watch is enabled only for the dedicated Nest relay.
++var cameraMediaBackoffs sync.Map
++
++func mediaBackoffFor(project, device string) *mediaBackoff {
++	key := [2]string{project, device}
++	b, _ := cameraMediaBackoffs.LoadOrStore(key, &mediaBackoff{})
++	return b.(*mediaBackoff)
++}
++
++type mediaWatchdog struct {
++	id      uint32
++	pc      *pion.PeerConnection
++	backoff *mediaBackoff
++}
++
++// Run the watchdog only while the producer is running. Close just that peer;
++// the existing go2rtc streams worker handles redial and track replacement.
++func (w *mediaWatchdog) run(stop <-chan struct{}, closePeer func() error) {
++	ticker := time.NewTicker(watchdogPoll)
++	defer ticker.Stop()
++	watchMedia(stop, ticker.C, time.Now(), w.backoff, func() (uint64, uint64) {
++		return inboundPackets(w.pc.GetStats())
++	}, func(idle time.Duration) {
++		log.Printf("nest_watchdog session=%d event=media_inactive idle_seconds=%d action=close_peer", w.id, int64(idle/time.Second))
++		_ = closePeer()
++	})
++}
++
++func watchMedia(stop <-chan struct{}, ticks <-chan time.Time, start time.Time, backoff *mediaBackoff, read func() (uint64, uint64), closePeer func(time.Duration)) {
++	lastProgress := start
++	lastAudio, lastVideo := read()
++	for {
++		select {
++		case <-stop:
++			return
++		case now, ok := <-ticks:
++			if !ok {
++				return
++			}
++			audio, video := read()
++			if audio != lastAudio || video != lastVideo {
++				// A track replacement can reset its counter. It also starts a
++				// fresh grace window; only new packets reset reconnect backoff.
++				if audio > lastAudio || video > lastVideo {
++					backoff.misses.Store(0)
++				}
++				lastProgress = now
++				lastAudio, lastVideo = audio, video
++			}
++			if idle := now.Sub(lastProgress); idle >= backoff.timeout() {
++				// Don't treat a peer that already exited as a watchdog failure.
++				select {
++				case <-stop:
++					return
++				default:
++				}
++				backoff.stalled()
++				closePeer(idle)
++				return
++			}
++		}
++	}
++}
+diff --git a/pkg/nest/media_watchdog_loopback_test.go b/pkg/nest/media_watchdog_loopback_test.go
+new file mode 100644
+index 0000000..3697cc8
+--- /dev/null
++++ b/pkg/nest/media_watchdog_loopback_test.go
+@@ -0,0 +1,127 @@
++package nest
++
++import (
++	"net"
++	"testing"
++	"time"
++
++	"github.com/pion/rtp"
++	pion "github.com/pion/webrtc/v4"
++)
++
++// A real local WebRTC peer delivers RTP, then pauses while ICE and the peer
++// stay connected. Drive the watchdog clock without a 30-second test sleep.
++func TestWatchMediaConnectedButSilent(t *testing.T) {
++	receiver := rtpPair(t) // sender stays open through the stall
++	if receiver.ConnectionState() != pion.PeerConnectionStateConnected {
++		t.Fatal("test peer is not connected")
++	}
++	_, initial := inboundPackets(receiver.GetStats())
++	if initial == 0 {
++		t.Fatal("test peer never received RTP before the pause")
++	}
++
++	start := time.Unix(0, 0)
++	ticks := make(chan time.Time, 2)
++	ticks <- start.Add(25 * time.Second)
++	ticks <- start.Add(30 * time.Second)
++	close(ticks)
++	var idle time.Duration
++	watchMedia(nil, ticks, start, &mediaBackoff{}, func() (uint64, uint64) {
++		return inboundPackets(receiver.GetStats())
++	}, func(elapsed time.Duration) {
++		idle = elapsed
++		if receiver.ConnectionState() != pion.PeerConnectionStateConnected {
++			t.Error("peer should still be connected just before the watchdog closes it")
++		}
++		if err := receiver.Close(); err != nil {
++			t.Error(err)
++		}
++	})
++	if idle != watchdogSilence || receiver.ConnectionState() != pion.PeerConnectionStateClosed {
++		t.Fatalf("connected but silent peer did not close after %v (idle %v)", watchdogSilence, idle)
++	}
++
++	// A new peer can carry media after the old one is closed. No process or
++	// Frigate restart is needed. Production's RTSP consumer stays in go2rtc.
++	replacement := rtpPair(t)
++	if _, video := inboundPackets(replacement.GetStats()); video == 0 {
++		t.Fatal("replacement session did not receive RTP")
++	}
++}
++
++func rtpPair(t *testing.T) *pion.PeerConnection {
++	t.Helper()
++	settings := pion.SettingEngine{}
++	settings.SetNetworkTypes([]pion.NetworkType{pion.NetworkTypeUDP4})
++	settings.SetIncludeLoopbackCandidate(true)
++	settings.SetIPFilter(func(ip net.IP) bool { return ip.IsLoopback() })
++	api := pion.NewAPI(pion.WithSettingEngine(settings))
++	newPeer := func() *pion.PeerConnection {
++		pc, err := api.NewPeerConnection(pion.Configuration{})
++		if err != nil {
++			t.Fatal(err)
++		}
++		t.Cleanup(func() { _ = pc.Close() })
++		return pc
++	}
++	sender, receiver := newPeer(), newPeer()
++	receiver.OnTrack(func(track *pion.TrackRemote, _ *pion.RTPReceiver) {
++		for {
++			if _, _, err := track.ReadRTP(); err != nil {
++				return
++			}
++		}
++	})
++	track, err := pion.NewTrackLocalStaticRTP(pion.RTPCodecCapability{MimeType: pion.MimeTypeH264, ClockRate: 90000}, "test-video", "test-stream")
++	if err != nil {
++		t.Fatal(err)
++	}
++	if _, err = sender.AddTrack(track); err != nil {
++		t.Fatal(err)
++	}
++	setLocalAndGather := func(pc *pion.PeerConnection, desc pion.SessionDescription) {
++		gathered := pion.GatheringCompletePromise(pc)
++		if err := pc.SetLocalDescription(desc); err != nil {
++			t.Fatal(err)
++		}
++		select {
++		case <-gathered:
++		case <-time.After(5 * time.Second):
++			t.Fatal("loopback ICE gathering timed out")
++		}
++	}
++	offer, err := sender.CreateOffer(nil)
++	if err != nil {
++		t.Fatal(err)
++	}
++	setLocalAndGather(sender, offer)
++	if err = receiver.SetRemoteDescription(*sender.LocalDescription()); err != nil {
++		t.Fatal(err)
++	}
++	answer, err := receiver.CreateAnswer(nil)
++	if err != nil {
++		t.Fatal(err)
++	}
++	setLocalAndGather(receiver, answer)
++	if err = sender.SetRemoteDescription(*receiver.LocalDescription()); err != nil {
++		t.Fatal(err)
++	}
++	deadline := time.Now().Add(7 * time.Second)
++	for seq := uint16(1); time.Now().Before(deadline); seq++ {
++		packet := &rtp.Packet{Header: rtp.Header{
++			Version: 2, SequenceNumber: seq, Timestamp: uint32(seq) * 3000, Marker: true,
++		}, Payload: []byte{0x65, 0x88, 0x80}}
++		if err := track.WriteRTP(packet); err != nil {
++			t.Fatal(err)
++		}
++		time.Sleep(20 * time.Millisecond)
++		if _, n := inboundPackets(receiver.GetStats()); n > 0 {
++			// Let the most recent packet settle before the synthetic idle window.
++			time.Sleep(60 * time.Millisecond)
++			return receiver
++		}
++	}
++	t.Fatal("no video packets received over loopback WebRTC")
++	return nil
++}
+diff --git a/pkg/nest/media_watchdog_test.go b/pkg/nest/media_watchdog_test.go
+new file mode 100644
+index 0000000..b21388f
+--- /dev/null
++++ b/pkg/nest/media_watchdog_test.go
+@@ -0,0 +1,74 @@
++package nest
++
++import (
++	"testing"
++	"time"
++)
++
++func TestWatchMedia(t *testing.T) {
++	for _, tc := range []struct {
++		name   string
++		video  []uint64 // baseline at t=0, then a sample every five seconds
++		closed time.Duration
++	}{
++		{"silent from startup", []uint64{0, 0, 0, 0, 0, 0, 0, 0}, 30 * time.Second},
++		{"brief pause then recovery", []uint64{3, 4, 4, 4, 4, 4, 5, 6}, 0},
++		{"stalls after healthy packets", []uint64{0, 5, 5, 5, 5, 5, 5, 5}, 30 * time.Second},
++		{"counter reset gets a fresh grace period", []uint64{5, 5, 5, 5, 5, 0, 0, 1}, 0},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			calls, closed := runMediaTrace(&mediaBackoff{}, tc.video)
++			if closed != tc.closed || calls > 1 || (calls == 0) != (tc.closed == 0) {
++				t.Fatalf("close called %d times after %v, want idle duration %v", calls, closed, tc.closed)
++			}
++		})
++	}
++}
++
++func TestWatchMediaBackoffAcrossSilentSessions(t *testing.T) {
++	state := &mediaBackoff{}
++	for _, want := range []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 2 * time.Minute} {
++		calls, closed := runMediaTrace(state, make([]uint64, 26))
++		if calls != 1 || closed != want {
++			t.Fatalf("closed %d times after %v, want one close at %v", calls, closed, want)
++		}
++	}
++	calls, _ := runMediaTrace(state, []uint64{0, 10, 20, 30})
++	if calls != 0 || state.timeout() != 30*time.Second {
++		t.Fatal("a session delivering media should reset backoff without being closed")
++	}
++}
++
++func TestStoppedWatchDoesNotClosePeer(t *testing.T) {
++	stop := make(chan struct{})
++	close(stop)
++	ticks := make(chan time.Time, 1)
++	now := time.Now()
++	ticks <- now.Add(time.Minute)
++	state := &mediaBackoff{}
++	watchMedia(stop, ticks, now, state, func() (uint64, uint64) { return 0, 0 }, func(time.Duration) {
++		t.Fatal("watchdog closed a producer after it was stopped")
++	})
++	if state.timeout() != watchdogSilence {
++		t.Fatal("normal stop was counted as a silent-session failure")
++	}
++}
++
++func runMediaTrace(state *mediaBackoff, video []uint64) (calls int, closed time.Duration) {
++	start := time.Unix(0, 0)
++	ticks := make(chan time.Time, len(video)-1)
++	for i := 1; i < len(video); i++ {
++		ticks <- start.Add(time.Duration(i) * watchdogPoll)
++	}
++	close(ticks)
++	i := 0
++	watchMedia(nil, ticks, start, state, func() (uint64, uint64) {
++		v := video[i]
++		i++
++		return 0, v
++	}, func(idle time.Duration) {
++		calls++
++		closed = idle
++	})
++	return
++}

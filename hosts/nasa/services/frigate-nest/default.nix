@@ -33,7 +33,10 @@ in
     # Retry relay startup on deployment when the seeder itself is fixed.
     restartTriggers = [ ./seed.py ];
     # Collect evidence at the source without enabling credential-bearing debug logs.
-    environment.GO2RTC_NEST_DIAGNOSTICS = "1";
+    environment = {
+      GO2RTC_NEST_DIAGNOSTICS = "1";
+      GO2RTC_NEST_MEDIA_WATCHDOG = "1";
+    };
     serviceConfig = {
       DynamicUser = true;
       LoadCredential = [ "go2rtc.yaml:${relayConfig}" ];
