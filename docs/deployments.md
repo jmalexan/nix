@@ -328,6 +328,7 @@ production SSH identity and Tailscale connection. Its public SSH host key is
 pinned in `hosts/pihole/ssh-known-hosts`. After activation, `sudo pihole-health`
 checks external/local/TCP DNS, populated gravity data, and the refresh timer.
 The first deployment needs one-time bootstrap of the deployment account and
-Tailscale. Complete [Pi enrollment](pihole.md#one-time-bootstrap) before merging
+Tailscale. Rex clients can use the LAN address, but CI still uses the Pi's own
+Tailscale hostname. Complete [Pi enrollment](pihole.md#one-time-bootstrap) before merging
 the enrollment PR; if bootstrap is incomplete, finish it and retry main. The Pi
 has no automatic reboot or polling-based deployment timer.

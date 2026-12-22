@@ -135,6 +135,7 @@ in
   time.timeZone = vars.timeZone;
   services.timesyncd.enable = true;
   services.tailscale = {
+    enable = true;
     extraSetFlags = [
       "--accept-routes=false"
       "--accept-dns=false"
@@ -170,10 +171,6 @@ in
       exit 1
     '';
   };
-  systemd.services.rex-tailscale-serve = lib.mkIf config.services.rex.loginServer.enable {
-    requires = [ "agent-tailscale-ready.service" ];
-    after = [ "agent-tailscale-ready.service" ];
-  };
   # Public key already trusted by the owner's setup environment. The approval
   # client uses HostKeyAlias=10.0.1.10 with strict verification on gate port 2222.
   programs.ssh.knownHosts.nasa = {
@@ -195,7 +192,6 @@ in
   networking.firewall.extraCommands = ''
     iptables -A nixos-fw -s 10.200.201.1 -p tcp --dport 8099 -j nixos-fw-accept
   '';
-  users.users.robot.linger = true;
   systemd.services.robot-preview-router = {
     description = "Private WIP preview router (no remote lifecycle API)";
     wantedBy = [ "multi-user.target" ];
@@ -339,10 +335,7 @@ in
   systemd.services.agent-github-identity = {
     description = "Install the repository-scoped GitHub App identity";
     wantedBy = [ "multi-user.target" ];
-    before = [
-      "sshd.service"
-      "rex-login-server.service"
-    ];
+    before = [ "sshd.service" ];
     after = [ "systemd-user-sessions.service" ];
     serviceConfig = {
       Type = "oneshot";
@@ -378,21 +371,14 @@ in
       "agent-github-identity.service"
       "sshd.service"
       "agent-tailscale-ready.service"
-      "rex-login-server.service"
-      "rex-tailscale-serve.service"
     ];
-    after = [
-      "agent-github-identity.service"
-      "sshd.service"
-      "agent-tailscale-ready.service"
-      "rex-login-server.service"
-      "rex-tailscale-serve.service"
-    ];
+    after = config.systemd.services.agent-ready.requires;
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
     };
     script = ''
+      ${lib.getExe config.services.rex.package} version >/dev/null
       ${lib.optionalString (agentWorkSource != null) ''
         ${pkgs.util-linux}/bin/runuser -u robot -- ${pkgs.writeShellScript "agent-workspace-probe" ''
           set -eu

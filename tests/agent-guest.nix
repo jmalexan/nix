@@ -68,7 +68,6 @@ let
           # guest network interfaces or auth key, no enrollment/network is involved.
           systemd.services.agent-tailscale-ready.enable = false;
           systemd.services.agent-ready.enable = false;
-          services.rex.loginServer.enable = lib.mkForce false;
           systemd.services.agent-boot-test = {
             wantedBy = [ "multi-user.target" ];
             unitConfig.RequiresMountsFor = [ "/var/log/nasa-journal" ];
@@ -97,6 +96,7 @@ let
               pkgs.coreutils
               pkgs.diffutils
               pkgs.openssh
+              config.services.rex.package
               pkgs.kmod
               pkgs.curl
               pkgs.iproute2
@@ -188,6 +188,33 @@ let
               test ! -e /run/wrappers/bin/sudo
               sshd -T -f /etc/ssh/sshd_config > /run/test-sshd-config
               grep -i '^AllowAgentForwarding no$' /run/test-sshd-config
+              # SSH must work without a system Rex server or Serve unit.
+              for unit in rex.service rex-login-server.service rex-tailscale-serve.service; do
+                test "$(systemctl show "$unit" -p LoadState --value)" = not-found
+              done
+              # A disposable SSH client on loopback exercises the same ssh://
+              # path without a real tailnet or an owner credential.
+              install -d -m 0700 /root/.ssh
+              ssh-keygen -q -t ed25519 -N "" -f /run/rex-test-client
+              install -d -o robot -g users -m 0700 /home/robot/.ssh
+              install -o robot -g users -m 0600 /run/rex-test-client.pub /home/robot/.ssh/authorized_keys
+              printf '127.0.0.1 %s\n' "$(cat /etc/ssh/ssh_host_ed25519_key.pub)" > /root/.ssh/known_hosts
+              printf '%s\n' 'Host 127.0.0.1' '  IdentityFile /run/rex-test-client' '  IdentitiesOnly yes' '  BatchMode yes' '  StrictHostKeyChecking yes' > /root/.ssh/config
+              ssh robot@127.0.0.1 rex version
+              ssh robot@127.0.0.1 tmux -V
+              # An interactive SSH PTY must reach fish without auto-attaching tmux.
+              shell_output=$(TERM=xterm-256color timeout 15 ssh -tt robot@127.0.0.1 \
+                'fish -ilc "echo PLAIN_SSH_SHELL"' </dev/null)
+              printf '%s\n' "$shell_output" | tr -d '\r' | grep -Fx PLAIN_SSH_SHELL
+              test "$(loginctl show-user robot -p Linger --value)" = yes
+              rex_ssh=ssh://robot@127.0.0.1
+              rex_session=$(rex -S "$rex_ssh" new ssh-reconnect --shell=none -- sleep 60)
+              # Reconnect with a fresh client, then check that SSH reached a
+              # personal Unix socket and did not fall back to the local client.
+              ssh robot@127.0.0.1 rex server status --json | grep -F '"endpoint": "unix:///run/user/1000/rex/server.sock"'
+              rex -S "$rex_ssh" ls --json | grep -F ssh-reconnect
+              rex -S "$rex_ssh" kill "$rex_session"
+              rm -f /home/robot/.ssh/authorized_keys /run/rex-test-client /run/rex-test-client.pub
               test ! -e /home/robot/.ssh/id_ed25519
               test ! -e /home/robot/.config/gh/hosts.yml
               ${lib.optionalString withFixture ''
