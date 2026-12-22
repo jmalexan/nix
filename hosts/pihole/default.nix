@@ -76,6 +76,11 @@
         revServers = [ "true,10.0.0.0/23,10.0.0.1#53" ];
         listeningMode = "LOCAL";
       };
+      # Preview names are created on demand; don't forward this private zone.
+      misc.dnsmasq_lines = [
+        "address=/preview.nasa.jmalexan.com/10.0.1.10"
+        "local=/preview.nasa.jmalexan.com/"
+      ];
       dhcp.active = false;
       # Avoid competing with the router for NTP service.
       ntp.ipv4.active = false;

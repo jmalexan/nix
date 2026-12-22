@@ -21,6 +21,11 @@ pkgs.writeShellApplication {
       in
       "dig +time=3 +tries=1 +short @10.0.1.20 ${pkgs.lib.escapeShellArg name} A | grep -Fxq ${pkgs.lib.escapeShellArg address}"
     ) (import ./records.nix)}
+    # This name is not a static record or an active preview.
+    if ! dig +time=3 +tries=1 +short @10.0.1.20 dns-health.preview.nasa.jmalexan.com A | grep -Fxq '10.0.1.10'; then
+      echo 'Pi-hole preview wildcard DNS check failed' >&2
+      exit 1
+    fi
     dig +tcp +time=3 +tries=1 +short @10.0.1.20 nasa.lan A | grep -Fxq '10.0.1.10'
     count=$(${ftl}/bin/pihole-FTL sqlite3 -batch -noheader -list /var/lib/pihole/gravity.db 'SELECT COUNT(*) FROM gravity;')
     [[ "$count" =~ ^[0-9]+$ ]]
