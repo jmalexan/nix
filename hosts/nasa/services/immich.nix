@@ -12,7 +12,6 @@ let
   # image versions must match). See docs/nasa-recovery.md before major upgrades.
   mediaLocation = "/Data/smb/Internal/Services/immich"; # UPLOAD_LOCATION
   dbDataLocation = "/Data/smb/Internal/Services/immich-postgres"; # DB_DATA_LOCATION
-  dbUpgradeDump = "/Data/smb/Internal/Backups/databases/immich-pre-pg19.dump";
   modelCache = "/Data/smb/Internal/Services/immich-model-cache"; # ML model-cache
   serverCache = "/var/cache/immich"; # Re-downloadable server cache, separate from ML
 
@@ -51,11 +50,9 @@ in
   # Docker and the OCI backend are configured once in containers.nix.
 
   virtualisation.oci-containers.containers = {
-    # The official migrator keeps the same volume and moves the old cluster to
-    # 14.bak. Leave it and the independent pre-upgrade dump in place until the
-    # follow-up verification and image cleanup (see docs/nasa-recovery.md).
+    # Reuse the PG19 cluster created by the migrator on the existing volume.
     immich-postgres = {
-      image = "ghcr.io/immich-app/postgres:19-vectorchord1.5.0-upgrade@sha256:03b67618e02a099912e96f000ba67774100c86f3c44e84db45bab538fb8dc7e4";
+      image = "ghcr.io/immich-app/postgres:19-vectorchord1.5.0-pgvector0.8.7@sha256:a1c18549fff597b92a7b7dbe25aac3f0a284195b2ca49d89a5fb15a1a226e0c3";
       autoStart = true;
       environment = {
         POSTGRES_USER = "postgres";
@@ -190,28 +187,19 @@ in
       )
     )
     // {
-      # The upgrade must not start against an unmounted or empty database path.
+      # Don't silently initialize a new database if storage is missing.
       docker-immich-postgres = {
         after = [ "immich-network.service" ];
         requires = [ "immich-network.service" ];
         unitConfig.AssertPathIsMountPoint = "/Data/smb";
         serviceConfig.TimeoutStartSec = lib.mkForce "30min";
         preStart = ''
-          if [ -f ${dbDataLocation}/19/PG_VERSION ] && [ "$(<${dbDataLocation}/19/PG_VERSION)" = 19 ]; then
-            exit 0
-          fi
-          if ! { [ -f ${dbDataLocation}/PG_VERSION ] && [ "$(<${dbDataLocation}/PG_VERSION)" = 14 ]; } &&
-             ! { [ -f ${dbDataLocation}/14/PG_VERSION ] && [ "$(<${dbDataLocation}/14/PG_VERSION)" = 14 ]; }; then
-            echo 'No existing Immich PostgreSQL 14 or 19 cluster; refusing to initialize a blank database' >&2
-            exit 1
-          fi
-          if [ ! -s ${dbUpgradeDump} ]; then
-            echo 'Missing pre-upgrade Immich dump; follow docs/nasa-recovery.md before starting the PostgreSQL 19 migrator' >&2
+          if [ ! -f ${dbDataLocation}/19/PG_VERSION ] || [ "$(<${dbDataLocation}/19/PG_VERSION)" != 19 ]; then
+            echo 'No existing Immich PostgreSQL 19 cluster; refusing to initialize a blank database' >&2
             exit 1
           fi
         '';
-        # pg_upgrade uses a private Unix socket. Wait for the final PG19
-        # server to accept a query over TCP before starting Immich or backups.
+        # Wait for PG19 to accept a query before starting Immich or backups.
         postStart = ''
           while ! version="$(${docker} exec immich-postgres sh -ec '
             PGPASSWORD="$POSTGRES_PASSWORD" PGCONNECT_TIMEOUT=2 psql -XAtq \
