@@ -4,7 +4,9 @@ Rex uses ordinary OpenSSH on `nasa`, `home`, `htpc`, `pihole`, and `robots`.
 Tailscale provides the private network route, not SSH authentication. Rex runs
 as the SSH account and listens only on its personal Unix socket. Nix enables
 lingering so this socket and the user manager survive the last SSH logout.
-There is no Rex network listener or Tailscale Serve mapping.
+There is no Rex network listener or Tailscale Serve mapping. The regular
+OpenSSH listeners keep the NixOS Encrypt-then-MAC defaults first and also offer
+`hmac-sha2-256` for Rex on iOS. The separate NASA approval gate is unchanged.
 
 Interactive SSH logins open a normal shell. Tmux is still available on hosts
 using the shared Linux Home Manager profile: run `tmux new-session -A -s main`
