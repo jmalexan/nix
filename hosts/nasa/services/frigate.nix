@@ -361,9 +361,9 @@ in
       # Gives the container NVDEC for ffmpeg decoding and CUDA/TensorRT for the
       # optional ONNX detector.
       "--device=nvidia.com/gpu=all"
-      # Frigate keeps raw decoded frames in /dev/shm; the 64m Docker default is
-      # far too small and shows up as decode errors under load.
-      "--shm-size=256m"
+      # Frigate keeps raw decoded frames in /dev/shm. Allow headroom above
+      # the 274 MiB minimum reported for NASA's current cameras.
+      "--shm-size=320m"
       # Recording segments are written here before being remuxed into
       # /media/frigate. Keeping it in RAM spares the pool a lot of small writes.
       "--tmpfs=/tmp/cache:size=1g"
