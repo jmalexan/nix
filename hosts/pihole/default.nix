@@ -33,7 +33,7 @@
     "1.0.0.1"
   ];
   services.resolved.enable = false;
-  # Tailscale provides the private SSH route without replacing the Pi's DNS.
+  # CI deploys via the Pi's tailnet hostname. Keep the Pi's DNS independent.
   services.tailscale = {
     openFirewall = true;
     extraSetFlags = [ "--accept-dns=false" ];

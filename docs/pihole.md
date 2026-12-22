@@ -126,7 +126,7 @@ commit locally (replace COMMIT with the full approved SHA):
 sudo nixos-rebuild switch --refresh --flake github:jmalexan/nix/COMMIT#pihole
 ```
 
-Then enroll the Pi as described under Rex access below. Ensure `tailscale status`
+Then [enroll the Pi for CI](#tailscale-enrollment-for-ci). Ensure `tailscale status`
 shows the MagicDNS host name `pihole`; if a duplicate name adds a suffix, resolve
 the name conflict or adjust the workflow target before merging. The existing
 example tailnet policy allows `tag:ci` access, but confirm the live policy permits
@@ -175,9 +175,13 @@ is separate from deployment and runs weekly through `pihole-gravity.timer`.
 ## Rex access
 
 The Pi installs the Rex CLI for SSH logins without running a system-wide Rex
-server. Connect as `jmalexan` using the existing SSH key; Tailscale only provides
-the private route. This does not install the shared developer/agent toolset.
+server. Add `ssh://jmalexan@10.0.1.20` in Rex with your existing SSH key. Use
+that address directly on the LAN or off-LAN through NASA's Tailscale subnet
+route. Rex does not need Tailscale running on Pi-hole itself.
 
+### Tailscale enrollment for CI
+
+The production workflow still deploys directly to the Pi's Tailscale hostname.
 After the bootstrap rebuild, enroll the Pi from an SSH session:
 
 ```sh
@@ -186,7 +190,6 @@ sudo tailscale up --hostname=pihole --accept-dns=false
 
 Open the login URL and use your existing tailnet account. Keep Tailscale DNS
 acceptance disabled; the Pi must resolve independently of its own DNS service.
-Confirm its assigned DNS name using `tailscale status`; add
-`ssh://jmalexan@pihole.tailf18bf1.ts.net` in Rex. Use the actual name if Tailscale
-assigns a suffix. Tailnet HTTPS certificates are not needed for Rex over SSH.
-DNS remains restricted to Ethernet, and LAN SSH remains available for recovery.
+Confirm its assigned name using `tailscale status`. The workflow expects
+`pihole`; resolve any suffix before deploying from CI. DNS remains restricted
+to Ethernet, and LAN SSH remains available for recovery.

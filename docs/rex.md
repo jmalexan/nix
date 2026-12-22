@@ -19,7 +19,7 @@ half authorized through the usual owner workflow.
 | NAS | `ssh://jmalexan@nasa.tailf18bf1.ts.net` |
 | Development container | `ssh://jmalexan@10.0.1.11` (LAN or NASA's Tailscale subnet route) |
 | Media PC | `ssh://jmalexan@htpc.tailf18bf1.ts.net` |
-| Pi-hole | `ssh://jmalexan@pihole.tailf18bf1.ts.net` |
+| Pi-hole | `ssh://jmalexan@10.0.1.20` (LAN or NASA's Tailscale subnet route) |
 | Agent VM | `ssh://robot@robots` (MagicDNS) |
 
 Use the actual hostname if Tailscale assigned a suffix. The HTPC must be awake;
@@ -38,8 +38,8 @@ maintenance path.
 ## Migration and deployment
 
 Before the rollout, verify your SSH keys for the new addresses from the
-client you plan to use. For `home` from off-LAN, check that your device uses
-NASA's approved Tailscale subnet route to `10.0.1.11`. Save work before
+client you plan to use. For `home` and Pi-hole from off-LAN, check that your
+client uses NASA's approved Tailscale subnet route. Save work before
 approval: `robots` will restart, `home` may restart, and sessions on
 old `https://…:7297` connections will disconnect. Re-add saved HTTPS hosts
 using `ssh://` after deployment. Verify that `tailscale serve status` no
