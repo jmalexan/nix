@@ -192,6 +192,11 @@ let
               printf '127.0.0.1 %s\n' "$(cat /etc/ssh/ssh_host_ed25519_key.pub)" > /root/.ssh/known_hosts
               printf '%s\n' 'Host 127.0.0.1' '  IdentityFile /run/rex-test-client' '  IdentitiesOnly yes' '  BatchMode yes' '  StrictHostKeyChecking yes' > /root/.ssh/config
               ssh robot@127.0.0.1 rex version
+              ssh robot@127.0.0.1 tmux -V
+              # An interactive SSH PTY must reach fish without auto-attaching tmux.
+              shell_output=$(TERM=xterm-256color timeout 15 ssh -tt robot@127.0.0.1 \
+                'fish -ilc "echo PLAIN_SSH_SHELL"' </dev/null)
+              printf '%s\n' "$shell_output" | tr -d '\r' | grep -Fx PLAIN_SSH_SHELL
               test "$(loginctl show-user robot -p Linger --value)" = yes
               rex_ssh=ssh://robot@127.0.0.1
               rex_session=$(rex -S "$rex_ssh" new ssh-reconnect --shell=none -- sleep 60)
