@@ -69,7 +69,7 @@ in
     };
 
     immich-redis = {
-      image = "docker.io/valkey/valkey:9@sha256:1789cb9924bde095461d6d1f4543deefa5929aaff7808a86f4b8f0f275a60b91";
+      image = "docker.io/valkey/valkey:9@sha256:4f4df4329a2987d49cc51196136f523cbba2f8bd331cca23a7d85ca058e2d28d";
       autoStart = true;
       extraOptions = [ "--network=${backendNetwork}" ];
     };
@@ -83,7 +83,7 @@ in
     };
 
     immich-server = {
-      image = "ghcr.io/immich-app/immich-server:v4.0.0@sha256:88829492f94adbfd74200408039fb0be870ebeff1c374976a55a8bfdc7f90ed0";
+      image = "ghcr.io/immich-app/immich-server:v4.0.1@sha256:f77527b0defb6cb2a031913d654664096258383d80888cae77c15661b9593907";
       autoStart = true;
       dependsOn = [
         "immich-postgres"
@@ -120,7 +120,7 @@ in
     # Smoke-test an existing public share after Immich API upgrades; the proxy
     # health endpoint alone does not exercise album and asset requests.
     immich-public-proxy = {
-      image = "docker.io/alangrainger/immich-public-proxy:4.3.0@sha256:52c7dbe3e9baeb75f93907a049ad8a8fff434dcde2f6401c6eae884c02798ed0";
+      image = "docker.io/alangrainger/immich-public-proxy:4.3.1@sha256:65b6fdf780179b69cd0147dd195974bf6715914ac8518fe5b848293be31026da";
       autoStart = true;
       dependsOn = [ "immich-server" ];
       # Port 3000 on the host is already used by eufy-security-ws. Keep the
