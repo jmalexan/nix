@@ -143,6 +143,7 @@
       "Bitwarden" = 1352778147;
       "Field Kit" = 1612653346;
       "Flighty" = 1358823008;
+      "iA Presenter" = 6746414429;
       "iA Writer" = 775737590;
       "Indigo" = 6763755310;
       "TestFlight" = 899247664;
