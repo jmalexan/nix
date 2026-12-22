@@ -53,6 +53,9 @@ an expendable `/var/cache/immich` mount for the server, separate from the ML cac
 
 ## Immich PostgreSQL 14 → 19
 
+NASA has completed this migration. The instructions below document the original
+cutover for recovery reference; do not rerun them on the live PG19 cluster.
+
 Schedule downtime for private Immich and the public gallery. Only the dedicated
 Immich database changes; the host PostgreSQL and BookOrbit are unaffected.
 Do not merge the upgrade PR until the steps below are ready. An authorized NASA
@@ -90,9 +93,13 @@ administrator performs the preflight; deploy through the normal PR workflow.
    (which starts the Immich server). Check Immich startup and VectorChord index
    rebuilding, browse photos, test an upload, and load media from an existing
    public share. Verify a new database dump and off-site backup under PostgreSQL 19.
-4. In a follow-up PR switch to the regular digest-pinned PostgreSQL 19 image and
-   update the dashboard channel. Keep the old cluster and independent dump until
-   recovery is no longer needed. Do not delete either as part of the migration.
+4. Switch to the regular digest-pinned PostgreSQL 19 image and update the
+   dashboard channel. After verifying the restart and a successful PG19 dump
+   and off-site backup, an authorized NASA administrator can remove only
+   `/Data/smb/Internal/Services/immich-postgres/14.bak` once rollback is no
+   longer needed. Verify `14.bak/PG_VERSION` is `14` and the running server uses
+   `/var/lib/postgresql/data/19` first. Keep `immich-pre-pg19.dump` through the
+   normal backup retention window. Deletion is not part of deployment.
 
 **Rollback:** A Nix generation rollback alone is not sufficient. The migrator
 can drop VectorChord and its indexes on PG14 before it archives that cluster.

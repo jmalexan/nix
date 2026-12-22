@@ -110,10 +110,9 @@ let
       immich-machine-learning = immichReleaseFilter;
       immich-server = immichReleaseFilter;
       immich-postgres = {
-        # Keep both the database major and this transition's image variant fixed.
-        # Move to the regular PG19 channel in the post-migration cleanup PR.
+        # Track fully specified images on PG19, not major aliases or migrators.
         kind = "regex";
-        pattern = "^19-vectorchord[0-9]+\\.[0-9]+\\.[0-9]+-upgrade$";
+        pattern = "^19-vectorchord[0-9]+[.][0-9]+[.][0-9]+-pgvector[0-9]+[.][0-9]+[.][0-9]+$";
       };
       immich-redis = {
         kind = "regex";
