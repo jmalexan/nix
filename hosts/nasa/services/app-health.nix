@@ -17,9 +17,9 @@
 
         dashboard=$(curl --fail --silent --show-error \
           --max-time 10 --retry 5 --retry-delay 1 --retry-all-errors \
-          --resolve apps:443:127.0.0.1 https://apps/)
-        if [[ "$dashboard" != *'<title>NASA Apps</title>'* ]]; then
-          echo 'NASA Apps dashboard returned an unexpected page' >&2
+          --resolve nasa:443:127.0.0.1 https://nasa/)
+        if [[ "$dashboard" != *'<title>NASA Dashboard</title>'* ]]; then
+          echo 'NASA dashboard returned an unexpected page' >&2
           exit 1
         fi
       '';
