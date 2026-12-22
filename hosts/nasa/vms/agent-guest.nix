@@ -57,6 +57,7 @@ in
       vars = agentVars;
     })
     ../../../modules/trust-private-ca.nix
+    ../../../modules/rex-ssh-compat.nix
     home-manager-stable.nixosModules.home-manager
   ];
   microvm = {
