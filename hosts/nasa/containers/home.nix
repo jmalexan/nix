@@ -30,8 +30,6 @@
 
     # Attach the container's veth to br0, putting it on the same LAN segment.
     hostBridge = "br0";
-    # Use the existing tailnet identity with a kernel interface for OpenSSH.
-    enableTun = true;
 
     config = { pkgs, ... }: {
       imports = [
@@ -44,16 +42,9 @@
 
       networking.hostName = "home";
 
-      # Let the container firewall limit the new tailnet interface to OpenSSH.
-      # Do not enable Tailscale's own SSH server or accept subnet routes/DNS.
-      services.tailscale.extraSetFlags = [
-        "--accept-dns=false"
-        "--accept-routes=false"
-        "--netfilter-mode=off"
-        "--ssh=false"
-      ];
-      services.openssh.openFirewall = false;
-      networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ 22 ];
+      # Remote SSH reaches the LAN address through NASA's subnet router.
+      # Keep existing Tailscale client networking without a TUN device.
+      services.tailscale.interfaceName = "userspace-networking";
 
       # eth0 is the veth interface the container sees when joined to a bridge.
       networking.useDHCP = false;
@@ -86,6 +77,7 @@
       networking.useHostResolvConf = false;
       services.resolved.enable = true;
 
+      networking.firewall.allowedTCPPorts = [ 22 ];
       networking.firewall.trustedInterfaces = [ "eth0" ];
 
       programs.nix-ld.enable = true;

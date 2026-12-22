@@ -17,7 +17,7 @@ half authorized through the usual owner workflow.
 | Host | Address |
 | --- | --- |
 | NAS | `ssh://jmalexan@nasa.tailf18bf1.ts.net` |
-| Development container | `ssh://jmalexan@home.tailf18bf1.ts.net` |
+| Development container | `ssh://jmalexan@10.0.1.11` (LAN or NASA's Tailscale subnet route) |
 | Media PC | `ssh://jmalexan@htpc.tailf18bf1.ts.net` |
 | Pi-hole | `ssh://jmalexan@pihole.tailf18bf1.ts.net` |
 | Agent VM | `ssh://robot@robots` (MagicDNS) |
@@ -38,19 +38,18 @@ maintenance path.
 ## Migration and deployment
 
 Before the rollout, verify your SSH keys for the new addresses from the
-client you plan to use. For `home`, verify on the LAN at `10.0.1.11` first;
-the tailnet address will accept OpenSSH after deployment. Save work before
-approval: the `home` container and `robots` VM will restart, and sessions on
+client you plan to use. For `home` from off-LAN, check that your device uses
+NASA's approved Tailscale subnet route to `10.0.1.11`. Save work before
+approval: `robots` will restart, `home` may restart, and sessions on
 old `https://…:7297` connections will disconnect. Re-add saved HTTPS hosts
 using `ssh://` after deployment. Verify that `tailscale serve status` no
 longer shows Rex on port 7297; if a manually configured mapping remains,
 turn off that specific port, not other Serve mappings.
 
-The `home` container keeps its existing Tailscale node state. It now uses a
-TUN interface, and the container firewall only opens TCP 22 on that interface.
-The LAN connection is unchanged. If enrolling a new `home` node, run
-`sudo tailscale up --hostname=home --accept-dns=false` there from a trusted LAN
-SSH session. For Pi-hole enrollment, see [the Pi guide](pihole.md#rex-access).
+`home` does not need a tailnet address or a TUN interface for inbound SSH.
+Use its existing LAN address directly or through NASA's subnet route. The use
+of that route does not grant the `robots` VM access to the LAN. For Pi-hole
+enrollment, see [the Pi guide](pihole.md#rex-access).
 
 Rex remains pinned to the official preview channel in `flake.lock`. Update
 with `nix flake update rex rex-unstable`, then run the normal checks and deploy.
