@@ -40,16 +40,16 @@ maintenance path.
 Before the rollout, verify your SSH keys for the new addresses from the
 client you plan to use. For `home` and Pi-hole from off-LAN, check that your
 client uses NASA's approved Tailscale subnet route. Save work before
-approval: `robots` will restart, `home` may restart, and sessions on
-old `https://…:7297` connections will disconnect. Re-add saved HTTPS hosts
-using `ssh://` after deployment. Verify that `tailscale serve status` no
-longer shows Rex on port 7297; if a manually configured mapping remains,
+approval: expect `home` and `robots` to restart, and old `https://…:7297`
+connections to disconnect. Re-add saved HTTPS hosts using `ssh://` after
+deployment. On hosts still running Tailscale, verify `tailscale serve status`
+no longer shows Rex on port 7297. If a manually configured mapping remains,
 turn off that specific port, not other Serve mappings.
 
-`home` does not need a tailnet address or a TUN interface for inbound SSH.
-Use its existing LAN address directly or through NASA's subnet route. The use
-of that route does not grant the `robots` VM access to the LAN. For Pi-hole
-enrollment, see [the Pi guide](pihole.md#rex-access).
+`home` does not run Tailscale. Use its existing LAN address directly or through
+NASA's subnet route. That route does not grant the `robots` VM access to the
+LAN. Pi-hole and HTPC keep their own Tailscale nodes for GitHub Actions
+deployments; see [the Pi guide](pihole.md#rex-access).
 
 Rex remains pinned to the official preview channel in `flake.lock`. Update
 with `nix flake update rex rex-unstable`, then run the normal checks and deploy.

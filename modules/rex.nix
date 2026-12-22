@@ -20,6 +20,4 @@
   # Rex's personal server uses a socket under /run/user/$UID. Keep that
   # runtime directory and the user manager alive after the last SSH logout.
   users.users.${vars.user.name}.linger = true;
-
-  services.tailscale.enable = true;
 }

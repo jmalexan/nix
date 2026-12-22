@@ -42,10 +42,6 @@
 
       networking.hostName = "home";
 
-      # Remote SSH reaches the LAN address through NASA's subnet router.
-      # Keep existing Tailscale client networking without a TUN device.
-      services.tailscale.interfaceName = "userspace-networking";
-
       # eth0 is the veth interface the container sees when joined to a bridge.
       networking.useDHCP = false;
       networking.interfaces.eth0.useDHCP = true;

@@ -135,6 +135,7 @@ in
   time.timeZone = vars.timeZone;
   services.timesyncd.enable = true;
   services.tailscale = {
+    enable = true;
     extraSetFlags = [
       "--accept-routes=false"
       "--accept-dns=false"
