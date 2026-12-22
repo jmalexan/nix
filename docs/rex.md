@@ -1,9 +1,13 @@
 # Rex remote terminals
 
-`modules/rex.nix` enables the official Rex NixOS login server on `nasa`,
-`htpc`, `pihole`, and the `home` container. Sessions run as `jmalexan`; only the
-Tailscale identity in `vars.user.tailscaleLogin` can access that account.
-The login server uses PAM and preserves account sessions when it restarts.
+Use Rex over existing OpenSSH for new connections. Tailscale can provide the
+network route without replacing SSH authentication. The NixOS configuration
+keeps the account's user manager and Rex's Unix socket alive after SSH logout.
+It does not add any SSH listeners, keys, or firewall rules.
+
+`modules/rex.nix` also keeps the existing Rex login server and Tailscale Serve
+fallback on `nasa`, `htpc`, `pihole`, `home`, and `robots`. The fallback uses PAM
+and maps the owner's Tailscale identity to `jmalexan` (`robot` on `robots`).
 
 Rex is pinned to the official preview channel in `flake.lock`. Update it with
 `nix flake update rex rex-unstable`, then run the normal checks and deploy. The
@@ -13,25 +17,34 @@ module installs the CLI, terminfo, PAM policy, and SSH terminal fallback.
 
 ## Connect from the app
 
-Connect the client device to Tailscale. In Rex for Mac, choose **Add Remote
-Host…** and enter each address:
+Connect the client device to Tailscale for tailnet addresses. In Rex for Mac,
+choose **Add Remote Host…**. Use the same account and trusted host key you use
+for ordinary SSH. On iPhone and iPad, configure a key already authorized for
+that account under **Settings → Remote Hosts → SSH Key**, or create a key and
+have its public half authorized through the usual owner workflow.
 
-| Host | Address |
-| --- | --- |
-| NAS | `https://nasa.tailf18bf1.ts.net:7297` |
-| Development container | `https://home.tailf18bf1.ts.net:7297` |
-| Media PC | `https://htpc.tailf18bf1.ts.net:7297` |
-| Pi-hole | `https://pihole.tailf18bf1.ts.net:7297` |
+| Host | SSH address | Existing direct fallback |
+| --- | --- | --- |
+| NAS | `ssh://jmalexan@nasa.tailf18bf1.ts.net` | `https://nasa.tailf18bf1.ts.net:7297` |
+| Development container | `ssh://jmalexan@10.0.1.11` (trusted LAN) | `https://home.tailf18bf1.ts.net:7297` |
+| Media PC | `ssh://jmalexan@htpc.tailf18bf1.ts.net` | `https://htpc.tailf18bf1.ts.net:7297` |
+| Pi-hole | `ssh://jmalexan@pihole.tailf18bf1.ts.net` | `https://pihole.tailf18bf1.ts.net:7297` |
+| Agent VM | `ssh://robot@robots` (MagicDNS) | Existing `robots` Rex host |
 
-The single allowed account is selected automatically. The HTPC must be awake;
-run `wake-htpc` on the NAS if needed. CLI host registrations do not sync to
-the app; add these addresses in the app itself.
+The `home` container uses userspace Tailscale for Serve. Use its LAN SSH
+address when reachable and keep the direct fallback off-LAN. The HTPC must be
+awake; run `wake-htpc` on the NAS if needed. CLI host registrations do not sync
+to the app. Test the new address before removing any saved fallback.
 
-For a CLI connection:
+From a trusted client, verify ordinary SSH can find Rex, then connect:
 
 ```console
-rex -S https://nasa.tailf18bf1.ts.net:7297 ls
+ssh robot@robots rex version
+rex -S ssh://robot@robots ls
 ```
+
+This does not change the agent VM's outbound access or the phone-approved NASA
+maintenance path. For the `robots` host key, see [VM verification](agent-vm.md#migration-and-verification).
 
 ## Enrollment and deployment
 

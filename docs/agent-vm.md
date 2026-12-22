@@ -33,9 +33,10 @@ separate clones and Git branches to move changes between environments.
   temporary file as `robot`.
 - No host Nix daemon, Docker socket, private
   SSH key, personal GitHub login, or personal Tailscale state is mounted/copied.
-- Owner public SSH keys permit inbound ordinary SSH as `robot`. Agent forwarding
-  is disabled. Rex accepts the owner's existing Tailscale user and opens only
-  the guest `robot` account. Nothing permits an outbound owner Rex identity.
+- Owner public SSH keys permit inbound ordinary SSH as `robot`, including
+  Rex at `ssh://robot@robots`. Agent forwarding is disabled. The direct Rex
+  fallback accepts the owner's Tailscale identity and only opens the guest
+  `robot` account. Nothing permits an outbound owner Rex identity.
 - A routed TAP (`agenttap0`, guest `10.200.201.2/30`) keeps the guest off `br0`.
   An independent host nftables table runs before host/Docker accept rules and
   checks the incoming interface and source. IPv6 packets from the TAP are dropped.
@@ -137,8 +138,8 @@ merging a guest update. Removing the VM declaration does not erase its disk.
 1. Confirm Tailscale accepts the saved policy and its tests. This was reported
    complete during setup. Only `robots` gets the new tag; never retag `home`.
 2. After the owner merges and CI reports deployment success, confirm `robots`
-   appears as `tag:agent` in the Tailscale device list. Open Rex on that device or
-   `ssh robot@robots` with a trusted local public-key identity and no `-A`.
+   appears as `tag:agent` in the Tailscale device list. Add `ssh://robot@robots`
+   in Rex or run `ssh robot@robots` with a trusted local key and no `-A`.
    Compare its SSH host key with the `ROBOTS_SSH_HOST_KEY` line in the production
    deployment log before accepting it; never disable host-key verification.
    CI waits for the guest to report SSH, Rex, Tailscale, and credentials ready.

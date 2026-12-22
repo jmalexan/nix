@@ -170,10 +170,12 @@ in
       exit 1
     '';
   };
-  systemd.services.rex-tailscale-serve = lib.mkIf config.services.rex.loginServer.enable {
-    requires = [ "agent-tailscale-ready.service" ];
-    after = [ "agent-tailscale-ready.service" ];
-  };
+  systemd.services.rex-tailscale-serve =
+    lib.mkIf config.services.rex.loginServer.tailscaleServe.enable
+      {
+        requires = [ "agent-tailscale-ready.service" ];
+        after = [ "agent-tailscale-ready.service" ];
+      };
   # Public key already trusted by the owner's setup environment. The approval
   # client uses HostKeyAlias=10.0.1.10 with strict verification on gate port 2222.
   programs.ssh.knownHosts.nasa = {
@@ -195,7 +197,6 @@ in
   networking.firewall.extraCommands = ''
     iptables -A nixos-fw -s 10.200.201.1 -p tcp --dport 8099 -j nixos-fw-accept
   '';
-  users.users.robot.linger = true;
   systemd.services.robot-preview-router = {
     description = "Private WIP preview router (no remote lifecycle API)";
     wantedBy = [ "multi-user.target" ];

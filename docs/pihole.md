@@ -193,8 +193,9 @@ SSH session. Once enrollment completes, that unit can finish. Tailnet HTTPS
 certificates and MagicDNS must be enabled, as for the other Rex hosts.
 
 Confirm its assigned DNS name using `tailscale status`; add
-`https://pihole.tailf18bf1.ts.net:7297` in Rex for Mac if that is the assigned name.
-If Tailscale assigns a suffix, use the actual name instead. Check:
+`ssh://jmalexan@pihole.tailf18bf1.ts.net` in Rex with the existing SSH key.
+Use the actual name if Tailscale assigns a suffix. The direct fallback remains
+`https://pihole.tailf18bf1.ts.net:7297`. To check the fallback:
 
 ```sh
 systemctl status rex-login-server rex-tailscale-serve --no-pager
