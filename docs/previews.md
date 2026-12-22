@@ -109,22 +109,13 @@ NASA connects directly to `10.200.201.2:8099`, with only host source
 `10.200.201.1` admitted by the guest. App ports remain loopback-only. There is no
 new guest egress grant and no inbound forwarded LAN route to app ports.
 
-**DNS prerequisite:** configure `*.preview.nasa.jmalexan.com` to resolve to
-`10.0.1.10` in the DNS service used by LAN/Tailscale clients. The private DNS
-service is Pi-hole and is outside this repository; the PR does not provision it.
-For Pi-hole v6, append this entry to the existing `misc.dnsmasq_lines` array in
-its host/container configuration, preserving all existing entries:
-
-```text
-address=/preview.nasa.jmalexan.com/10.0.1.10
-```
-
-Current Pi-hole disallows changing this option through its API; use the Pi-hole
-host configuration or its Docker environment, then restart/reload FTL as required
-by that deployment. See [Pi-hole configuration](https://docs.pi-hole.net/ftldns/configfile/#dnsmasq_lines).
-Check an arbitrary name from both desktop and phone. Clients need the same private CA
-trust and NASA LAN/subnet-route access as existing micro apps. No per-preview DNS
-or certificate changes are needed afterward.
+**DNS prerequisite:** LAN/Tailscale clients must use DNS that resolves
+`*.preview.nasa.jmalexan.com` to `10.0.1.10`. The [Nix-managed Pi-hole](pihole.md)
+defines this wildcard in `hosts/pihole/default.nix`. `pihole-health` checks an
+arbitrary name in the zone after deployment. To check from a client, run
+`dig +short dns-health.preview.nasa.jmalexan.com A` (expected: `10.0.1.10`).
+Clients need the same private CA trust and NASA LAN/subnet-route access as existing
+micro apps. No per-preview DNS or certificate changes are needed.
 
 Release through the ordinary owner-reviewed PR workflow. This changes the guest
 closure and restarts `robots` once, terminating running agent sessions/processes;
