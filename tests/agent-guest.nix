@@ -138,6 +138,15 @@ let
               /run/current-system/sw/bin/engram version
               /run/current-system/sw/bin/pi --version
               /run/current-system/sw/bin/npm --version
+              # Check the guest PATH as robot, without a project dev shell or
+              # the boot test service's own tool dependencies.
+              runuser -u robot -- env PATH=/run/current-system/sw/bin ${pkgs.runtimeShell} -ec '
+                for tool in python3 jq rg fd file shellcheck zip unzip; do
+                  command -v "$tool"
+                done
+                set -o pipefail
+                python3 -c "import json; print(json.dumps(dict(ok=True)))" | jq -e ".ok == true"
+              '
               test -s /etc/robot/systems.md
               test -s /etc/robot/repositories.json
               test -d /home/robot/dev

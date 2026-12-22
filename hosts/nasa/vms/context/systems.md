@@ -13,8 +13,10 @@
   the guest always sees 8 GiB, but host RAM is shared and not reserved. Compressed
   swap (up to 2 GiB logical capacity) buffers brief concurrent-agent/build spikes.
 - Tools: Git, Nix/flakes, fish, direnv, tmux, Codex, Claude Code, Pi, bubblewrap,
-  `github-bot`, and `nasa-approved-access`. Use a project's Nix development shell
-  or `nix shell` for additional tools. The account has no sudo.
+  `github-bot`, and `nasa-approved-access`. The default PATH also includes
+  `python3`, `jq`, `rg`, `fd`, `file`, `shellcheck`, `zip`, and `unzip`.
+  Use a project's Nix development shell or `nix shell` for additional tools.
+  The account has no sudo.
 - Context: `robot-guide` prints this reference. Global Codex instructions are in
   `~/.codex/AGENTS.md`. Claude Code reads the same guide from `~/.claude/CLAUDE.md`
   and Pi reads it from `~/.pi/agent/AGENTS.md`.
