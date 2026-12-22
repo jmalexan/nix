@@ -250,6 +250,15 @@ in
     max-free = 16 * 1024 * 1024 * 1024;
   };
   environment.systemPackages = [
+    # Common agent shell tools, available outside project dev shells.
+    pkgs.python3
+    pkgs.jq
+    pkgs.ripgrep
+    pkgs.fd
+    pkgs.file
+    pkgs.shellcheck
+    pkgs.zip
+    pkgs.unzip
     (import ./engram.nix { inherit pkgs; })
     pkgs-unstable.pi-coding-agent
     pkgs-unstable.nodejs # Pi invokes npm to install and update packages.
