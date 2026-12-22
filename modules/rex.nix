@@ -1,19 +1,23 @@
-# Remote shells run as the existing personal account. Tailscale identifies the
-# caller; the login policy grants that identity access to this account only.
+# OpenSSH starts Rex as the login user on a personal Unix socket.
 { rex, vars, ... }:
 
 {
-  imports = [ rex.nixosModules.default ];
+  imports = [
+    rex.nixosModules.default
+    (
+      { config, lib, ... }:
+      {
+        # The upstream module only installs these when a system Rex server is on.
+        # Keep them for personal servers without enabling a system listener.
+        environment.systemPackages = [ config.services.rex.package ];
+        programs.ssh.extraConfig = lib.mkAfter ''
+          Include ${config.services.rex.package}/share/rex/ssh_config.d/50-rex.conf
+        '';
+      }
+    )
+  ];
 
-  services.tailscale.enable = true;
-
-  services.rex.loginServer = {
-    enable = true;
-    accounts.${vars.user.name}.principals = [ "tailscale:${vars.user.tailscaleLogin}" ];
-    tailscaleServe = {
-      enable = true;
-      # Keep 443 available for the NAS's existing HTTPS services.
-      httpsPort = 7297;
-    };
-  };
+  # Rex's personal server uses a socket under /run/user/$UID. Keep that
+  # runtime directory and the user manager alive after the last SSH logout.
+  users.users.${vars.user.name}.linger = true;
 }

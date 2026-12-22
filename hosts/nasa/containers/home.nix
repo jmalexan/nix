@@ -42,9 +42,6 @@
 
       networking.hostName = "home";
 
-      # Serve Rex without a TUN device or extra container device permissions.
-      services.tailscale.interfaceName = "userspace-networking";
-
       # eth0 is the veth interface the container sees when joined to a bridge.
       networking.useDHCP = false;
       networking.interfaces.eth0.useDHCP = true;

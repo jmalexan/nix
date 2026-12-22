@@ -33,8 +33,9 @@
     "1.0.0.1"
   ];
   services.resolved.enable = false;
-  # Rex uses Tailscale Serve. Keep this DNS appliance's resolver independent.
+  # CI deploys via the Pi's tailnet hostname. Keep the Pi's DNS independent.
   services.tailscale = {
+    enable = true;
     openFirewall = true;
     extraSetFlags = [ "--accept-dns=false" ];
   };

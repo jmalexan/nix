@@ -1,83 +1,60 @@
 # Rex remote terminals
 
-`modules/rex.nix` enables the official Rex NixOS login server on `nasa`,
-`htpc`, `pihole`, and the `home` container. Sessions run as `jmalexan`; only the
-Tailscale identity in `vars.user.tailscaleLogin` can access that account.
-The login server uses PAM and preserves account sessions when it restarts.
+Rex uses ordinary OpenSSH on `nasa`, `home`, `htpc`, `pihole`, and `robots`.
+Tailscale provides the private network route, not SSH authentication. Rex runs
+as the SSH account and listens only on its personal Unix socket. Nix enables
+lingering so this socket and the user manager survive the last SSH logout.
+There is no Rex network listener or Tailscale Serve mapping.
 
-Rex is pinned to the official preview channel in `flake.lock`. Update it with
-`nix flake update rex rex-unstable`, then run the normal checks and deploy. The
-two inputs follow each host's Nixpkgs channel so the binary's glibc matches
-the PAM modules it loads at login. The upstream
-module installs the CLI, terminfo, PAM policy, and SSH terminal fallback.
+Interactive SSH logins open a normal shell. Tmux is still available on hosts
+using the shared Linux Home Manager profile: run `tmux new-session -A -s main`
+to attach or start it explicitly.
 
 ## Connect from the app
 
 Connect the client device to Tailscale. In Rex for Mac, choose **Add Remote
-Host…** and enter each address:
+Host…**. Use the same account and trusted host key you use for ordinary SSH.
+On iPhone and iPad, configure a key already authorized for that account under
+**Settings → Remote Hosts → SSH Key**, or create a key and have its public
+half authorized through the usual owner workflow.
 
 | Host | Address |
 | --- | --- |
-| NAS | `https://nasa.tailf18bf1.ts.net:7297` |
-| Development container | `https://home.tailf18bf1.ts.net:7297` |
-| Media PC | `https://htpc.tailf18bf1.ts.net:7297` |
-| Pi-hole | `https://pihole.tailf18bf1.ts.net:7297` |
+| NAS | `ssh://jmalexan@nasa.tailf18bf1.ts.net` |
+| Development container | `ssh://jmalexan@10.0.1.11` (LAN or NASA's Tailscale subnet route) |
+| Media PC | `ssh://jmalexan@htpc.tailf18bf1.ts.net` |
+| Pi-hole | `ssh://jmalexan@10.0.1.20` (LAN or NASA's Tailscale subnet route) |
+| Agent VM | `ssh://robot@robots` (MagicDNS) |
 
-The single allowed account is selected automatically. The HTPC must be awake;
-run `wake-htpc` on the NAS if needed. CLI host registrations do not sync to
-the app; add these addresses in the app itself.
-
-For a CLI connection:
-
-```console
-rex -S https://nasa.tailf18bf1.ts.net:7297 ls
-```
-
-## Enrollment and deployment
-
-Deploy `nasa` to update both the NAS and its `home` container; deploy `htpc`
-separately using the normal repository deployment workflow. The `home`
-container uses Tailscale userspace networking, so it needs no TUN device or
-extra device permissions. On its first deployment, enroll it once:
+Use the actual hostname if Tailscale assigned a suffix. The HTPC must be awake;
+run `wake-htpc` on the NAS if needed. CLI host registrations do not sync to the
+app. From a trusted client, verify ordinary SSH can find Rex, then connect:
 
 ```console
-sudo tailscale up --hostname=home --accept-dns=false
+ssh robot@robots rex version
+rex -S ssh://robot@robots ls
 ```
 
-Open the displayed login URL and authenticate to the same tailnet as the
-other hosts. `--accept-dns=false` preserves the container's existing LAN DNS.
-Confirm the allocated MagicDNS name with `tailscale status`; if Tailscale
-adds a suffix because the name is already taken, use that name in the app.
+For the `robots` host key, see [VM verification](agent-vm.md#migration-and-verification).
+This does not change the VM's outbound restrictions or the phone-approved NASA
+maintenance path.
 
-MagicDNS and HTTPS certificates must be enabled for the tailnet. The module
-manages Tailscale Serve on port 7297 and leaves port 443 available for the
-NAS web services. Do not manually replace its Serve mapping. No public
-HTTP listener or anonymous account access is enabled.
+## Migration and deployment
 
-For Pi-hole bootstrap and Tailscale enrollment, see [the Pi guide](pihole.md#rex-access).
-It deploys merged changes through the same GitHub Actions workflow.
+Before the rollout, verify your SSH keys for the new addresses from the
+client you plan to use. For `home` and Pi-hole from off-LAN, check that your
+client uses NASA's approved Tailscale subnet route. Save work before
+approval: expect `home` and `robots` to restart, and old `https://…:7297`
+connections to disconnect. Re-add saved HTTPS hosts using `ssh://` after
+deployment. On hosts still running Tailscale, verify `tailscale serve status`
+no longer shows Rex on port 7297. If a manually configured mapping remains,
+turn off that specific port, not other Serve mappings.
 
-## Check service health
+`home` does not run Tailscale. Use its existing LAN address directly or through
+NASA's subnet route. That route does not grant the `robots` VM access to the
+LAN. Pi-hole and HTPC keep their own Tailscale nodes for GitHub Actions
+deployments; see [the Pi guide](pihole.md#rex-access).
 
-On each host:
-
-```console
-systemctl status rex-login-server rex-tailscale-serve
-tailscale serve status
-cat /etc/rex/accounts.jsonc
-rex terminfo status
-```
-
-For NAS logs from the development container, use the copied journal:
-
-```console
-nasa-journalctl -u rex-login-server -u rex-tailscale-serve --since today --no-pager
-```
-
-For the development container's own logs, use
-`journalctl -u rex-login-server -u rex-tailscale-serve`. A Serve unit waiting
-in `tailscale wait` usually means the host still needs Tailscale enrollment.
-
-See upstream [installation](https://www.superlogical.com/rex/docs/linux/installation),
-[login server](https://www.superlogical.com/rex/docs/linux/login-server), and
-[remote access](https://www.superlogical.com/rex/docs/linux/remote-access) documentation.
+Rex remains pinned to the official preview channel in `flake.lock`. Update
+with `nix flake update rex rex-unstable`, then run the normal checks and deploy.
+See the upstream [SSH documentation](https://www.superlogical.com/rex/docs/linux/remote-access#ssh).
