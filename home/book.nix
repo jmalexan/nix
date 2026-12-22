@@ -13,6 +13,13 @@
     eval (/opt/homebrew/bin/brew shellenv)
   '';
 
+  programs.fish.interactiveShellInit = ''
+    # Prefer the CLI that matches the Rex server that opened this terminal.
+    if set -q REX_BIN_DIR
+      fish_add_path --path --prepend --move $REX_BIN_DIR
+    end
+  '';
+
   # ── SSH ───────────────────────────────────────────────────────────────────
 
   programs.ssh.settings = {
