@@ -59,6 +59,25 @@ in
     '';
 
     virtualHosts = {
+      "nasa.lan" = ssl // {
+        serverAliases = [
+          "nasa"
+          (internalHost "nasa")
+        ];
+        root = ../../../apps/dashboard;
+        extraConfig = ''
+          allow ${vars.nasa.lanSubnet};
+          allow 100.64.0.0/10;
+          allow 127.0.0.1;
+          deny all;
+
+          add_header Content-Security-Policy "default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'" always;
+          add_header Referrer-Policy "no-referrer" always;
+          add_header X-Content-Type-Options "nosniff" always;
+          add_header Cache-Control "no-cache" always;
+        '';
+        locations."/".tryFiles = "$uri $uri/ =404";
+      };
       "preview.${vars.nasa.domain}" = ssl // {
         serverAliases = [ "*.preview.${vars.nasa.domain}" ];
         extraConfig = ''

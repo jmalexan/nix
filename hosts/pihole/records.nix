@@ -17,6 +17,9 @@
   "10.0.1.10 lidarr.nasa.jmalexan.com"
   "10.0.1.10 musicassistant.nasa.jmalexan.com"
   "10.0.1.10 nasa.lan"
+  # Support both the exact short query and clients that append the app suffix.
+  "10.0.1.10 nasa"
+  "10.0.1.10 nasa.nasa.jmalexan.com"
   "10.0.1.10 notifications.nasa.jmalexan.com"
   "10.0.1.10 ollama.nasa.jmalexan.com"
   "10.0.1.20 pihole.lan"
