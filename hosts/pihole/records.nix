@@ -1,6 +1,7 @@
 # Local DNS source of truth. The obsolete public IPv6 record is omitted.
 [
   "10.0.1.10 approve.nasa.jmalexan.com"
+  "10.0.1.10 apps.nasa.jmalexan.com"
   "10.0.1.10 backups.nasa.jmalexan.com"
   "10.0.1.10 bazarr.nasa.jmalexan.com"
   "10.0.1.10 bookorbit.nasa.jmalexan.com"

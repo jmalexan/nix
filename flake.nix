@@ -217,6 +217,7 @@
                 node --check tools/previews/browser-smoke.mjs
                 node --check hosts/nasa/services/updates-dashboard/app.js
                 node --check apps/backups/web/app.js
+                node --check apps/dashboard/search.js
                 ruff check --select E4,E7,E9,F,I apps/backups
                 ruff format --check apps/backups
                 ruff check --select E4,E7,E9,F,I apps/microapps/backend apps/microapps/tests apps/microapps/export_api.py tools/nasa-access.py tools/test_nasa_access.py

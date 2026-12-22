@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>NASA Apps</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/search.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap masthead">
+      <div class="brand"><img src="/icon.svg" width="30" height="30" alt=""> NASA<span> / </span> Apps</div>
+      <span class="network">Private network</span>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="intro">
+      <h1>NASA Apps</h1>
+      <p>Open an app hosted on NASA.</p>
+      <search hidden>
+        <label for="app-search">Find an app</label>
+        <div class="search-field">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4 4"/></svg>
+          <input id="app-search" type="search" placeholder="Search by name or task…" autocomplete="off" aria-controls="directory">
+          <button type="button" hidden>Clear</button>
+        </div>
+        <p class="sr-only" role="status"></p>
+      </search>
+    </div>
+    <div id="directory">
+      <section aria-labelledby="media">
+        <h2 id="media">Media &amp; entertainment</h2>
+        <ul class="cards">
+          <li><a href="https://jellyfin"><b aria-hidden="true">JF</b><span><strong>Jellyfin</strong><small>Stream movies &amp; TV</small></span></a></li>
+          <li><a href="https://seerr"><b aria-hidden="true">SE</b><span><strong>Seerr</strong><small>Request movies &amp; TV</small></span></a></li>
+          <li><a href="https://immich"><b aria-hidden="true">IM</b><span><strong>Immich</strong><small>Photos &amp; videos</small></span></a></li>
+          <li><a href="https://bookorbit"><b aria-hidden="true">BO</b><span><strong>BookOrbit</strong><small>Books &amp; audiobooks</small></span></a></li>
+          <li><a href="https://romm"><b aria-hidden="true">RM</b><span><strong>RomM</strong><small>Retro game library</small></span></a></li>
+          <li><a href="https://musicassistant"><b aria-hidden="true">MA</b><span><strong>Music Assistant</strong><small>Music library &amp; players</small></span></a></li>
+        </ul>
+      </section>
+      <section aria-labelledby="home" class="home">
+        <h2 id="home">Home &amp; personal</h2>
+        <ul class="cards">
+          <li><a href="https://homeassistant"><b aria-hidden="true">HA</b><span><strong>Home Assistant</strong><small>Smart home controls</small></span></a></li>
+          <li><a href="https://frigate"><b aria-hidden="true">FR</b><span><strong>Frigate</strong><small>Cameras &amp; recordings</small></span></a></li>
+          <li><a href="https://dav/.web/"><b aria-hidden="true">DV</b><span><strong>Calendar &amp; Contacts</strong><small>Manage Radicale collections</small></span></a></li>
+          <li><a href="https://chat"><b aria-hidden="true">AI</b><span><strong>Open WebUI</strong><small>Chat with local AI models</small></span></a></li>
+        </ul>
+      </section>
+      <section aria-labelledby="operations" class="operations">
+        <h2 id="operations">Server operations</h2>
+        <ul class="cards">
+          <li><a href="https://approve"><b aria-hidden="true">AP</b><span><strong>Approve</strong><small>Review access requests</small></span></a></li>
+          <li><a href="https://updates"><b aria-hidden="true">UP</b><span><strong>Updates</strong><small>Review software updates</small></span></a></li>
+          <li><a href="https://backups"><b aria-hidden="true">BK</b><span><strong>Backups</strong><small>Check backup results</small></span></a></li>
+          <li><a href="https://notifications"><b aria-hidden="true">NT</b><span><strong>Notifications</strong><small>Manage alerts &amp; devices</small></span></a></li>
+        </ul>
+      </section>
+      <section aria-labelledby="automation" class="automation">
+        <h2 id="automation">Downloads &amp; automation</h2>
+        <ul class="cards">
+          <li><a href="https://sonarr"><b aria-hidden="true">SO</b><span><strong>Sonarr</strong><small>TV library automation</small></span></a></li>
+          <li><a href="https://radarr"><b aria-hidden="true">RA</b><span><strong>Radarr</strong><small>Movie library automation</small></span></a></li>
+          <li><a href="https://lidarr"><b aria-hidden="true">LI</b><span><strong>Lidarr</strong><small>Music library automation</small></span></a></li>
+          <li><a href="https://bazarr"><b aria-hidden="true">BZ</b><span><strong>Bazarr</strong><small>Subtitle downloads</small></span></a></li>
+          <li><a href="https://prowlarr"><b aria-hidden="true">PR</b><span><strong>Prowlarr</strong><small>Indexer management</small></span></a></li>
+          <li><a href="https://qbittorrent"><b aria-hidden="true">QB</b><span><strong>qBittorrent</strong><small>Torrent downloads</small></span></a></li>
+        </ul>
+      </section>
+    </div>
+    <p id="no-results" hidden>No matching apps. Try a different search.</p>
+  </main>
+  <footer class="wrap">Connect via your home network or Tailscale. Apps keep their own sign-ins.</footer>
+</body>
+</html>
