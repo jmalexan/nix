@@ -34,9 +34,9 @@ separate clones and Git branches to move changes between environments.
 - No host Nix daemon, Docker socket, private
   SSH key, personal GitHub login, or personal Tailscale state is mounted/copied.
 - Owner public SSH keys permit inbound ordinary SSH as `robot`, including
-  Rex at `ssh://robot@robots`. Agent forwarding is disabled. The direct Rex
-  fallback accepts the owner's Tailscale identity and only opens the guest
-  `robot` account. Nothing permits an outbound owner Rex identity.
+  Rex at `ssh://robot@robots`. Agent forwarding is disabled. Rex runs on a
+  personal Unix socket with no direct network listener. Nothing permits an
+  outbound owner Rex identity.
 - A routed TAP (`agenttap0`, guest `10.200.201.2/30`) keeps the guest off `br0`.
   An independent host nftables table runs before host/Docker accept rules and
   checks the incoming interface and source. IPv6 packets from the TAP are dropped.
@@ -121,7 +121,7 @@ The guest Tailscale daemon owns its persistent node state; `robot` is not its
 operator. Enrollment succeeded in PR #57. This cleanup removes the spent one-use
 key, its encrypted file, and its host/guest credential wiring. Ordinary reconnects
 and restarts reuse the identity in `/var/lib/tailscale`; readiness waits for a
-running identity tagged `tag:agent` before starting Rex Serve. It never attempts
+running identity tagged `tag:agent` before reporting readiness. It never attempts
 automatic enrollment. Recreating the disk requires authorized administrator
 recovery with a fresh one-use `tag:agent` key, delivered only to the root daemon.
 Do not enroll under the owner's identity or give `robot` Tailscale operator rights.
@@ -171,9 +171,9 @@ Your personal credentials remain in `home`. Do not revoke
 those credentials as part of this migration. The old agent sessions in `home`
 must be closed once work moves to the VM.
 
-The public Nix repository is cloned at `/home/robot/dev/nix`. Authenticated Rex
-access is `https://robot@robots.tailf18bf1.ts.net:7297`; ordinary SSH uses
-`ssh robot@robots`. The guest pins NASA's public SSH host key in
+The public Nix repository is cloned at `/home/robot/dev/nix`. Use
+`ssh://robot@robots` in Rex or `ssh robot@robots` in a terminal. The guest
+pins NASA's public SSH host key in
 `/etc/ssh/ssh_known_hosts` so the approval client keeps strict host verification.
 During setup the same public key was added to `robot`'s user known-hosts file
 to test the gate before releasing the declarative configuration.
@@ -198,7 +198,8 @@ stop and atomically reloads without flushing unrelated rules.
 `nix build .#checks.x86_64-linux.agent-guest` boots the real guest configuration
 under QEMU software emulation, with fake credentials and no network, twice. It
 checks credential delivery/permissions, non-sudo identity, ordinary unprivileged
-Nix-store writes, persistent data, and stable SSH host keys. Production enrollment,
+Nix-store writes, persistent data, stable SSH host keys, and Rex SSH reconnect
+without a system Rex service. Production enrollment,
 authenticated Rex connectivity, and guest readiness were verified after PR #57
 deployed. Repeat readiness and identity checks after deploying enrollment cleanup.
 

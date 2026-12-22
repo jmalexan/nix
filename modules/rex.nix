@@ -1,24 +1,25 @@
-# Prefer SSH for new Rex connections. Keep direct Tailscale Serve as a fallback
-# for paired clients and hosts that don't expose OpenSSH on their tailnet IP.
+# OpenSSH starts Rex as the login user on a personal Unix socket.
 { rex, vars, ... }:
 
 {
-  imports = [ rex.nixosModules.default ];
+  imports = [
+    rex.nixosModules.default
+    (
+      { config, lib, ... }:
+      {
+        # The upstream module only installs these when a system Rex server is on.
+        # Keep them for personal servers without enabling a system listener.
+        environment.systemPackages = [ config.services.rex.package ];
+        programs.ssh.extraConfig = lib.mkAfter ''
+          Include ${config.services.rex.package}/share/rex/ssh_config.d/50-rex.conf
+        '';
+      }
+    )
+  ];
 
   # Rex's personal server uses a socket under /run/user/$UID. Keep that
   # runtime directory and the user manager alive after the last SSH logout.
   users.users.${vars.user.name}.linger = true;
 
   services.tailscale.enable = true;
-
-  # Also installs the Rex executable on the system PATH for SSH logins.
-  services.rex.loginServer = {
-    enable = true;
-    accounts.${vars.user.name}.principals = [ "tailscale:${vars.user.tailscaleLogin}" ];
-    tailscaleServe = {
-      enable = true;
-      # Keep 443 available for the NAS's existing HTTPS services.
-      httpsPort = 7297;
-    };
-  };
 }

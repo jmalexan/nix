@@ -68,7 +68,6 @@ let
           # guest network interfaces or auth key, no enrollment/network is involved.
           systemd.services.agent-tailscale-ready.enable = false;
           systemd.services.agent-ready.enable = false;
-          services.rex.loginServer.tailscaleServe.enable = lib.mkForce false;
           systemd.services.agent-boot-test = {
             wantedBy = [ "multi-user.target" ];
             unitConfig.RequiresMountsFor = [ "/var/log/nasa-journal" ];
@@ -180,6 +179,10 @@ let
               test ! -e /run/wrappers/bin/sudo
               sshd -T -f /etc/ssh/sshd_config > /run/test-sshd-config
               grep -i '^AllowAgentForwarding no$' /run/test-sshd-config
+              # SSH must work without a system Rex server or Serve unit.
+              for unit in rex.service rex-login-server.service rex-tailscale-serve.service; do
+                test "$(systemctl show "$unit" -p LoadState --value)" = not-found
+              done
               # A disposable SSH client on loopback exercises the same ssh://
               # path without a real tailnet or an owner credential.
               install -d -m 0700 /root/.ssh

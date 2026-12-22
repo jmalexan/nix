@@ -170,12 +170,6 @@ in
       exit 1
     '';
   };
-  systemd.services.rex-tailscale-serve =
-    lib.mkIf config.services.rex.loginServer.tailscaleServe.enable
-      {
-        requires = [ "agent-tailscale-ready.service" ];
-        after = [ "agent-tailscale-ready.service" ];
-      };
   # Public key already trusted by the owner's setup environment. The approval
   # client uses HostKeyAlias=10.0.1.10 with strict verification on gate port 2222.
   programs.ssh.knownHosts.nasa = {
@@ -331,10 +325,7 @@ in
   systemd.services.agent-github-identity = {
     description = "Install the repository-scoped GitHub App identity";
     wantedBy = [ "multi-user.target" ];
-    before = [
-      "sshd.service"
-      "rex-login-server.service"
-    ];
+    before = [ "sshd.service" ];
     after = [ "systemd-user-sessions.service" ];
     serviceConfig = {
       Type = "oneshot";
@@ -370,21 +361,14 @@ in
       "agent-github-identity.service"
       "sshd.service"
       "agent-tailscale-ready.service"
-      "rex-login-server.service"
-      "rex-tailscale-serve.service"
     ];
-    after = [
-      "agent-github-identity.service"
-      "sshd.service"
-      "agent-tailscale-ready.service"
-      "rex-login-server.service"
-      "rex-tailscale-serve.service"
-    ];
+    after = config.systemd.services.agent-ready.requires;
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
     };
     script = ''
+      ${lib.getExe config.services.rex.package} version >/dev/null
       ${lib.optionalString (agentWorkSource != null) ''
         ${pkgs.util-linux}/bin/runuser -u robot -- ${pkgs.writeShellScript "agent-workspace-probe" ''
           set -eu

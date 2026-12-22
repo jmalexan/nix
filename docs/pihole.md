@@ -126,8 +126,7 @@ commit locally (replace COMMIT with the full approved SHA):
 sudo nixos-rebuild switch --refresh --flake github:jmalexan/nix/COMMIT#pihole
 ```
 
-Then enroll the Pi as described under Rex access below. If the rebuild waits for
-`rex-tailscale-serve`, enroll from a second SSH session. Ensure `tailscale status`
+Then enroll the Pi as described under Rex access below. Ensure `tailscale status`
 shows the MagicDNS host name `pihole`; if a duplicate name adds a suffix, resolve
 the name conflict or adjust the workflow target before merging. The existing
 example tailnet policy allows `tag:ci` access, but confirm the live policy permits
@@ -175,10 +174,9 @@ is separate from deployment and runs weekly through `pihole-gravity.timer`.
 
 ## Rex access
 
-The Pi imports the shared Rex login-server module. Sessions run as `jmalexan`
-and accept only the existing `vars.user.tailscaleLogin` identity. The pinned
-stable Rex input includes an aarch64 Linux package and follows the Pi's Nixpkgs
-for PAM compatibility. This does not install the shared developer/agent toolset.
+The Pi installs the Rex CLI for SSH logins without running a system-wide Rex
+server. Connect as `jmalexan` using the existing SSH key; Tailscale only provides
+the private route. This does not install the shared developer/agent toolset.
 
 After the bootstrap rebuild, enroll the Pi from an SSH session:
 
@@ -188,20 +186,7 @@ sudo tailscale up --hostname=pihole --accept-dns=false
 
 Open the login URL and use your existing tailnet account. Keep Tailscale DNS
 acceptance disabled; the Pi must resolve independently of its own DNS service.
-If the rebuild is waiting for `rex-tailscale-serve`, run enrollment from a second
-SSH session. Once enrollment completes, that unit can finish. Tailnet HTTPS
-certificates and MagicDNS must be enabled, as for the other Rex hosts.
-
 Confirm its assigned DNS name using `tailscale status`; add
-`ssh://jmalexan@pihole.tailf18bf1.ts.net` in Rex with the existing SSH key.
-Use the actual name if Tailscale assigns a suffix. The direct fallback remains
-`https://pihole.tailf18bf1.ts.net:7297`. To check the fallback:
-
-```sh
-systemctl status rex-login-server rex-tailscale-serve --no-pager
-tailscale serve status
-```
-
-Only the Tailscale UDP port is opened for connectivity; Rex is served through
-Tailscale Serve, not a public LAN HTTP listener. DNS remains restricted to
-Ethernet. The existing SSH login remains available for enrollment and recovery.
+`ssh://jmalexan@pihole.tailf18bf1.ts.net` in Rex. Use the actual name if Tailscale
+assigns a suffix. Tailnet HTTPS certificates are not needed for Rex over SSH.
+DNS remains restricted to Ethernet, and LAN SSH remains available for recovery.

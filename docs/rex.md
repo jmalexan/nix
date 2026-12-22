@@ -1,96 +1,57 @@
 # Rex remote terminals
 
-Use Rex over existing OpenSSH for new connections. Tailscale can provide the
-network route without replacing SSH authentication. The NixOS configuration
-keeps the account's user manager and Rex's Unix socket alive after SSH logout.
-It does not add any SSH listeners, keys, or firewall rules.
-
-`modules/rex.nix` also keeps the existing Rex login server and Tailscale Serve
-fallback on `nasa`, `htpc`, `pihole`, `home`, and `robots`. The fallback uses PAM
-and maps the owner's Tailscale identity to `jmalexan` (`robot` on `robots`).
-
-Rex is pinned to the official preview channel in `flake.lock`. Update it with
-`nix flake update rex rex-unstable`, then run the normal checks and deploy. The
-two inputs follow each host's Nixpkgs channel so the binary's glibc matches
-the PAM modules it loads at login. The upstream
-module installs the CLI, terminfo, PAM policy, and SSH terminal fallback.
+Rex uses ordinary OpenSSH on `nasa`, `home`, `htpc`, `pihole`, and `robots`.
+Tailscale provides the private network route, not SSH authentication. Rex runs
+as the SSH account and listens only on its personal Unix socket. Nix enables
+lingering so this socket and the user manager survive the last SSH logout.
+There is no Rex network listener or Tailscale Serve mapping.
 
 ## Connect from the app
 
-Connect the client device to Tailscale for tailnet addresses. In Rex for Mac,
-choose **Add Remote Host…**. Use the same account and trusted host key you use
-for ordinary SSH. On iPhone and iPad, configure a key already authorized for
-that account under **Settings → Remote Hosts → SSH Key**, or create a key and
-have its public half authorized through the usual owner workflow.
+Connect the client device to Tailscale. In Rex for Mac, choose **Add Remote
+Host…**. Use the same account and trusted host key you use for ordinary SSH.
+On iPhone and iPad, configure a key already authorized for that account under
+**Settings → Remote Hosts → SSH Key**, or create a key and have its public
+half authorized through the usual owner workflow.
 
-| Host | SSH address | Existing direct fallback |
-| --- | --- | --- |
-| NAS | `ssh://jmalexan@nasa.tailf18bf1.ts.net` | `https://nasa.tailf18bf1.ts.net:7297` |
-| Development container | `ssh://jmalexan@10.0.1.11` (trusted LAN) | `https://home.tailf18bf1.ts.net:7297` |
-| Media PC | `ssh://jmalexan@htpc.tailf18bf1.ts.net` | `https://htpc.tailf18bf1.ts.net:7297` |
-| Pi-hole | `ssh://jmalexan@pihole.tailf18bf1.ts.net` | `https://pihole.tailf18bf1.ts.net:7297` |
-| Agent VM | `ssh://robot@robots` (MagicDNS) | Existing `robots` Rex host |
+| Host | Address |
+| --- | --- |
+| NAS | `ssh://jmalexan@nasa.tailf18bf1.ts.net` |
+| Development container | `ssh://jmalexan@home.tailf18bf1.ts.net` |
+| Media PC | `ssh://jmalexan@htpc.tailf18bf1.ts.net` |
+| Pi-hole | `ssh://jmalexan@pihole.tailf18bf1.ts.net` |
+| Agent VM | `ssh://robot@robots` (MagicDNS) |
 
-The `home` container uses userspace Tailscale for Serve. Use its LAN SSH
-address when reachable and keep the direct fallback off-LAN. The HTPC must be
-awake; run `wake-htpc` on the NAS if needed. CLI host registrations do not sync
-to the app. Test the new address before removing any saved fallback.
-
-From a trusted client, verify ordinary SSH can find Rex, then connect:
+Use the actual hostname if Tailscale assigned a suffix. The HTPC must be awake;
+run `wake-htpc` on the NAS if needed. CLI host registrations do not sync to the
+app. From a trusted client, verify ordinary SSH can find Rex, then connect:
 
 ```console
 ssh robot@robots rex version
 rex -S ssh://robot@robots ls
 ```
 
-This does not change the agent VM's outbound access or the phone-approved NASA
-maintenance path. For the `robots` host key, see [VM verification](agent-vm.md#migration-and-verification).
+For the `robots` host key, see [VM verification](agent-vm.md#migration-and-verification).
+This does not change the VM's outbound restrictions or the phone-approved NASA
+maintenance path.
 
-## Enrollment and deployment
+## Migration and deployment
 
-Deploy `nasa` to update both the NAS and its `home` container; deploy `htpc`
-separately using the normal repository deployment workflow. The `home`
-container uses Tailscale userspace networking, so it needs no TUN device or
-extra device permissions. On its first deployment, enroll it once:
+Before the rollout, verify your SSH keys for the new addresses from the
+client you plan to use. For `home`, verify on the LAN at `10.0.1.11` first;
+the tailnet address will accept OpenSSH after deployment. Save work before
+approval: the `home` container and `robots` VM will restart, and sessions on
+old `https://…:7297` connections will disconnect. Re-add saved HTTPS hosts
+using `ssh://` after deployment. Verify that `tailscale serve status` no
+longer shows Rex on port 7297; if a manually configured mapping remains,
+turn off that specific port, not other Serve mappings.
 
-```console
-sudo tailscale up --hostname=home --accept-dns=false
-```
+The `home` container keeps its existing Tailscale node state. It now uses a
+TUN interface, and the container firewall only opens TCP 22 on that interface.
+The LAN connection is unchanged. If enrolling a new `home` node, run
+`sudo tailscale up --hostname=home --accept-dns=false` there from a trusted LAN
+SSH session. For Pi-hole enrollment, see [the Pi guide](pihole.md#rex-access).
 
-Open the displayed login URL and authenticate to the same tailnet as the
-other hosts. `--accept-dns=false` preserves the container's existing LAN DNS.
-Confirm the allocated MagicDNS name with `tailscale status`; if Tailscale
-adds a suffix because the name is already taken, use that name in the app.
-
-MagicDNS and HTTPS certificates must be enabled for the tailnet. The module
-manages Tailscale Serve on port 7297 and leaves port 443 available for the
-NAS web services. Do not manually replace its Serve mapping. No public
-HTTP listener or anonymous account access is enabled.
-
-For Pi-hole bootstrap and Tailscale enrollment, see [the Pi guide](pihole.md#rex-access).
-It deploys merged changes through the same GitHub Actions workflow.
-
-## Check service health
-
-On each host:
-
-```console
-systemctl status rex-login-server rex-tailscale-serve
-tailscale serve status
-cat /etc/rex/accounts.jsonc
-rex terminfo status
-```
-
-For NAS logs from the development container, use the copied journal:
-
-```console
-nasa-journalctl -u rex-login-server -u rex-tailscale-serve --since today --no-pager
-```
-
-For the development container's own logs, use
-`journalctl -u rex-login-server -u rex-tailscale-serve`. A Serve unit waiting
-in `tailscale wait` usually means the host still needs Tailscale enrollment.
-
-See upstream [installation](https://www.superlogical.com/rex/docs/linux/installation),
-[login server](https://www.superlogical.com/rex/docs/linux/login-server), and
-[remote access](https://www.superlogical.com/rex/docs/linux/remote-access) documentation.
+Rex remains pinned to the official preview channel in `flake.lock`. Update
+with `nix flake update rex rex-unstable`, then run the normal checks and deploy.
+See the upstream [SSH documentation](https://www.superlogical.com/rex/docs/linux/remote-access#ssh).

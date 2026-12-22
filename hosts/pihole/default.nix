@@ -33,7 +33,7 @@
     "1.0.0.1"
   ];
   services.resolved.enable = false;
-  # Rex uses Tailscale Serve. Keep this DNS appliance's resolver independent.
+  # Tailscale provides the private SSH route without replacing the Pi's DNS.
   services.tailscale = {
     openFirewall = true;
     extraSetFlags = [ "--accept-dns=false" ];
