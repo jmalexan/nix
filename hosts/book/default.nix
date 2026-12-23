@@ -27,9 +27,7 @@
   networking.hostName = "Book";
   networking.computerName = "Book";
 
-  # ── Locale & Time ─────────────────────────────────────────────────────────
-
-  time.timeZone = vars.timeZone;
+  # Leave the time zone to macOS so rebuilds don't reset it while traveling.
 
   # ── Packages ──────────────────────────────────────────────────────────────
 
