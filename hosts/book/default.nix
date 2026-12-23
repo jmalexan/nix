@@ -146,8 +146,15 @@
       "iA Presenter" = 6746414429;
       "iA Writer" = 775737590;
       "Indigo" = 6763755310;
+      "Kagi for Safari" = 1622835804;
+      "Obsidian Web Clipper" = 6720708363;
+      "Sink It for Reddit" = 6449873635;
+      "SponsorBlock for Safari" = 1573461917;
       "TestFlight" = 899247664;
       "Things 3" = 904280696;
+      "UnTrap for YouTube" = 1637438059;
+      "Userscripts" = 1463298887;
+      "Wipr 2" = 1662217862;
       "Xcode" = 497799835;
     };
   };
