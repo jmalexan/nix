@@ -48,6 +48,13 @@ Prefer short HTTPS URLs in human-facing links, such as `https://approve`,
 Clients use the DHCP search domain; machine API endpoints can retain their
 configured fully qualified addresses.
 
+# Private handoffs
+
+When explicitly asked to leave work for `home`, commit on a local `robot/topic`
+branch in the robots clone, report `git robots topic` and the commit ID, and
+stop before publishing. This is a handoff, not a deployment. Any later release
+still follows the PR workflow below.
+
 # Routine deployments
 
 Use the GitHub PR release workflow in `docs/deployments.md`. Prepare a branch,
