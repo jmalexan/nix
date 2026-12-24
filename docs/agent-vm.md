@@ -79,13 +79,18 @@ and prunes deleted remote refs. Switching requires a clean tree and only
 fast-forwards an existing branch. Local branches survive remote deletion.
 Review code before running it or trusting a changed `.envrc`.
 
-`home` has no tailnet interface. Its SSH client jumps through NASA's LAN SSH
-service to the guest's Tailscale IP. The jump carries encrypted SSH traffic,
-not a Git mirror. Use a session on `home` with a key authorized on both hosts;
-no agent is forwarded to `robots`. On first use verify both host keys against
-trusted sessions (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on each).
-Test from `home` with `ssh robot@robots hostname` (expect `robots`). If the
-guest is re-enrolled, check its Tailscale IP in `hosts/nasa/containers/home.nix`.
+On `home`, `ssh robot@robots` uses `tailscale nc` over userspace Tailscale.
+No NASA SSH login, TUN device or agent forwarding to `robots` is needed.
+Check `tailscale status` on `home` after deployment. If its previous identity
+needs login, run `sudo tailscale login` as the owner on `home`, not `robots`.
+Keep `home` untagged. Incoming tailnet connections are blocked; use the LAN
+address for Rex as before.
+
+Test from `home` with `ssh robot@robots hostname` (expect `robots`). Verify the
+first host key against `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` in a
+trusted `robots` session. OpenSSH still needs a key authorized on `robots`;
+if login fails, check `ssh-add -l` and `ssh -v robot@robots hostname` on `home`.
+If the guest is re-enrolled, check its IP in `hosts/nasa/containers/home.nix`.
 
 ## Preloaded context
 

@@ -42,14 +42,25 @@
 
       networking.hostName = "home";
 
-      # Only NASA has a tailnet route to robots. Keep both SSH hops key-only
-      # and let the home client authenticate the guest end to end.
+      # Outbound Git handoffs only. Keep LAN SSH, DNS and routing unchanged;
+      # tailscale nc connects through tailscaled without a container TUN device.
+      services.tailscale = {
+        enable = true;
+        interfaceName = "userspace-networking";
+        extraSetFlags = [
+          "--accept-dns=false"
+          "--accept-routes=false"
+          "--ssh=false"
+          "--shields-up"
+        ];
+      };
+
       programs.ssh.extraConfig = ''
         Host robots
           HostName 100.79.77.63
           HostKeyAlias robots
           User robot
-          ProxyJump ${vars.user.name}@10.0.1.10
+          ProxyCommand ${pkgs.tailscale}/bin/tailscale nc %h %p
           ForwardAgent no
         Host *
       '';
