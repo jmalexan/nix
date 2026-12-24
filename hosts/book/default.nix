@@ -145,6 +145,7 @@
       "iA Writer" = 775737590;
       "Indigo" = 6763755310;
       "Kagi for Safari" = 1622835804;
+      "Mercury Weather" = 1621800675;
       "Obsidian Web Clipper" = 6720708363;
       "Sink It for Reddit" = 6449873635;
       "SponsorBlock for Safari" = 1573461917;
