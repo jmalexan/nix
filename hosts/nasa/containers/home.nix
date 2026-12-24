@@ -57,7 +57,11 @@
       environment.systemPackages = [
         (pkgs.writeShellApplication {
           name = "git-robots";
-          runtimeInputs = [ pkgs.git pkgs.coreutils pkgs.openssh ];
+          runtimeInputs = [
+            pkgs.git
+            pkgs.coreutils
+            pkgs.openssh
+          ];
           text = builtins.readFile ../../../tools/git-robots.sh;
         })
       ];
