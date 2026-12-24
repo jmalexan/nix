@@ -52,9 +52,9 @@ deployment. On hosts still running Tailscale, verify `tailscale serve status`
 no longer shows Rex on port 7297. If a manually configured mapping remains,
 turn off that specific port, not other Serve mappings.
 
-`home` does not run Tailscale. Use its existing LAN address directly or through
-NASA's subnet route. That route does not grant the `robots` VM access to the
-LAN. Pi-hole and HTPC keep their own Tailscale nodes for GitHub Actions
+`home` runs userspace Tailscale for [outbound Git handoffs](agent-vm.md#private-git-handoff-to-home)
+with incoming tailnet connections blocked. For Rex, keep using its LAN address
+directly or through NASA's subnet route. That route does not grant `robots` LAN access. Pi-hole and HTPC keep their own Tailscale nodes for GitHub Actions
 deployments; see [the Pi guide](pihole.md#rex-access).
 
 Rex remains pinned to the official preview channel in `flake.lock`. Update
