@@ -42,6 +42,30 @@
 
       networking.hostName = "home";
 
+      # Only NASA has a tailnet route to robots. Keep both SSH hops key-only
+      # and let the home client authenticate the guest end to end.
+      programs.ssh.extraConfig = ''
+        Host robots
+          HostName 100.79.77.63
+          HostKeyAlias robots
+          User robot
+          ProxyJump ${vars.user.name}@10.0.1.10
+          ForwardAgent no
+        Host *
+      '';
+
+      environment.systemPackages = [
+        (pkgs.writeShellApplication {
+          name = "git-robots";
+          runtimeInputs = [
+            pkgs.git
+            pkgs.coreutils
+            pkgs.openssh
+          ];
+          text = builtins.readFile ../../../tools/git-robots.sh;
+        })
+      ];
+
       # eth0 is the veth interface the container sees when joined to a bridge.
       networking.useDHCP = false;
       networking.interfaces.eth0.useDHCP = true;

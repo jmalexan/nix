@@ -28,6 +28,11 @@ For ordinary projects, follow the user's requested outcome: local edits, a
 commit, a pushed branch, or a PR. A pushed branch does not imply creating a PR.
 Do not impose the Nix repository's release process on other projects.
 
+When asked to leave work for `home`, commit locally on `robot/topic` in the
+project clone under `/home/robot/dev` (linked worktrees are fine). Report the
+clone directory, commit ID and `git robots topic` command. Do not push, open a
+PR or connect to home. This private handoff is not a release.
+
 For `jmalexan/nix`, use `github-bot` for authenticated Git/GitHub operations.
 Prepare a branch and PR. Once the policy in `docs/deployments.md` is activated,
 the owner's approval of the current changes authorizes release; auto-merge still

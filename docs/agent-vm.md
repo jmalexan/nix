@@ -59,6 +59,34 @@ must receive only deliberately scoped app tokens. Do not treat access to an
 unauthenticated app as read-only. Code brought back to the personal environment
 also needs normal trust/review before it runs with personal credentials.
 
+## Private Git handoff to home
+
+Ask the agent to “leave this for home as `robot/fix-login`”. It commits in
+`/home/robot/dev/<repo>` or a linked worktree. Only committed changes travel;
+no GitHub push or PR is needed. In the matching clone on `home`:
+
+```sh
+# Only if the robots clone has a different directory name:
+# git config --local robots.repo my-project
+git robots                     # fetch and list robot/* branches
+git diff HEAD...robots/robot/fix-login
+git robots fix-login           # switch to local robot/fix-login
+```
+
+The first run creates a `robots` remote with pushes disabled. `origin` stays
+unchanged. Listing fetches all `robot/*` branches, including ordinary PR work,
+and prunes deleted remote refs. Switching requires a clean tree and only
+fast-forwards an existing branch. Local branches survive remote deletion.
+Review code before running it or trusting a changed `.envrc`.
+
+`home` has no tailnet interface. Its SSH client jumps through NASA's LAN SSH
+service to the guest's Tailscale IP. The jump carries encrypted SSH traffic,
+not a Git mirror. Use a session on `home` with a key authorized on both hosts;
+no agent is forwarded to `robots`. On first use verify both host keys against
+trusted sessions (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on each).
+Test from `home` with `ssh robot@robots hostname` (expect `robots`). If the
+guest is re-enrolled, check its Tailscale IP in `hosts/nasa/containers/home.nix`.
+
 ## Preloaded context
 
 `robot-guide` explains available tools, systems, access paths, and limitations.
