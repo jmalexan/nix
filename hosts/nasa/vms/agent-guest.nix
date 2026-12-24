@@ -14,6 +14,24 @@
   ...
 }:
 let
+  # Match the command sent by Git for the clone names accepted by git-robots.
+  # Never evaluate the client's command as shell input.
+  homeGit = pkgs.writeShellScript "home-git" ''
+    set -eu
+    request=''${SSH_ORIGINAL_COMMAND:-}
+    if [[ $request == hostname ]]; then
+      exec ${pkgs.coreutils}/bin/uname -n
+    fi
+    pattern="^git-upload-pack '(/home/robot/dev/[a-zA-Z0-9_][a-zA-Z0-9_.-]*)'$"
+    if [[ $request =~ $pattern ]]; then
+      repo=''${BASH_REMATCH[1]}
+      if [[ -d $repo && ! -L $repo ]]; then
+        exec ${pkgs.git}/bin/git-upload-pack "$repo"
+      fi
+    fi
+    echo 'This key only allows Git reads from robots project clones and hostname.' >&2
+    exit 1
+  '';
   hostShares = [
     {
       source = nasaJournalSource;
@@ -237,7 +255,9 @@ in
     uid = agentWorkUid;
     shell = pkgs.fish;
     extraGroups = [ "systemd-journal" ];
-    openssh.authorizedKeys.keys = import ../../../users/authorized-keys.nix;
+    openssh.authorizedKeys.keys = import ../../../users/authorized-keys.nix ++ [
+      ''from="100.77.194.62",restrict,command="${homeGit}" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL7zRypF8PuTmVcdl1Gi+uLdrKpUk4IaF9zjPXIDRdDK jmalexan@home''
+    ];
   };
   security.sudo.enable = false;
   programs.nix-ld.enable = true;

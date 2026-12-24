@@ -88,9 +88,13 @@ address for Rex as before.
 
 Test from `home` with `ssh robot@robots hostname` (expect `robots`). Verify the
 first host key against `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` in a
-trusted `robots` session. OpenSSH still needs a key authorized on `robots`;
-if login fails, check `ssh-add -l` and `ssh -v robot@robots hostname` on `home`.
-If the guest is re-enrolled, check its IP in `hosts/nasa/containers/home.nix`.
+trusted `robots` session. The `home` Ed25519 key works without an agent. Its
+entry in `hosts/nasa/vms/agent-guest.nix` accepts only the `home` Tailscale IP,
+`hostname` and Git reads of direct project directories (all refs, not just
+`robot/*`). It grants no interactive shell, forwarding or pushes. If login
+fails, check `ssh -v robot@robots hostname` on `home`. After re-enrollment,
+verify the source IP in the guest key rule and the destination IP in
+`hosts/nasa/containers/home.nix`.
 
 ## Preloaded context
 
