@@ -2,8 +2,14 @@
 let
   stateDir = "/Data/smb/Internal/Services/frigate";
 
-  # Seed config, copied into place on first boot only (see the tmpfiles `C`
-  # rule below). Frigate rewrites config.yml itself whenever you edit settings
+  # Community export of the COCO weights, pinned independently of the image.
+  model = pkgs.fetchurl {
+    url = "https://raw.githubusercontent.com/oritromax/YOLOv9-onnx/f03beb4d42a8a135329c6c0392c47e089409c0f8/yolov9-s-640.onnx";
+    hash = "sha256-9j1Y4fBH6WEQD7a6XQhdg8Ruf2fClZ4uafcE+Sq15wA=";
+  };
+  python = pkgs.python3.withPackages (ps: [ ps.pyyaml ]);
+
+  # Seed only when neither filename exists. Frigate rewrites YAML when you edit settings
   # or draw a motion mask/zone in the web UI, so it deliberately is NOT a
   # read-only Nix-managed file — a symlink into /nix/store would break the UI
   # editor. Same posture as home-assistant and music-assistant on this host:
@@ -51,49 +57,17 @@ let
       retry_interval: 10
 
     detectors:
-      # CPU detection is the default because it works on first boot with no
-      # extra files. It comfortably handles one or two cameras at 5fps detect.
-      #
-      # To move object detection onto the 3080 as well, export a YOLOv9 ONNX
-      # model into the model_cache dir (the -tensorrt image already contains the
-      # TensorRT runtime, so no other change is needed):
-      #
-      #   cd ${stateDir}/config/model_cache
-      #   docker build . --build-arg MODEL_SIZE=t --build-arg IMG_SIZE=320 \
-      #     --output . -f- <<'EOF'
-      #   FROM python:3.11 AS build
-      #   RUN apt-get update && apt-get install --no-install-recommends -y cmake libgl1 && rm -rf /var/lib/apt/lists/*
-      #   COPY --from=ghcr.io/astral-sh/uv:0.10.4 /uv /bin/
-      #   WORKDIR /yolov9
-      #   ADD https://github.com/WongKinYiu/yolov9.git .
-      #   RUN uv pip install --system -r requirements.txt
-      #   RUN uv pip install --system onnx==1.18.0 onnxruntime onnx-simplifier==0.4.* onnxscript
-      #   ARG MODEL_SIZE
-      #   ARG IMG_SIZE
-      #   ADD https://github.com/WongKinYiu/yolov9/releases/download/v0.1/yolov9-''${MODEL_SIZE}-converted.pt yolov9-''${MODEL_SIZE}.pt
-      #   RUN sed -i "s/ckpt = torch.load(attempt_download(w), map_location='cpu')/ckpt = torch.load(attempt_download(w), map_location='cpu', weights_only=False)/g" models/experimental.py
-      #   RUN python3 export.py --weights ./yolov9-''${MODEL_SIZE}.pt --imgsz ''${IMG_SIZE} --simplify --include onnx
-      #   FROM scratch
-      #   ARG MODEL_SIZE
-      #   ARG IMG_SIZE
-      #   COPY --from=build /yolov9/yolov9-''${MODEL_SIZE}.onnx /yolov9-''${MODEL_SIZE}-''${IMG_SIZE}.onnx
-      #   EOF
-      #
-      # then replace the `cpu` detector below with:
-      #
-      #   detectors:
-      #     onnx:
-      #       type: onnx
-      #   model:
-      #     model_type: yolo-generic
-      #     width: 320
-      #     height: 320
-      #     input_tensor: nchw
-      #     input_dtype: float
-      #     path: /config/model_cache/yolov9-t-320.onnx
-      #     labelmap_path: /labelmap/coco-80.txt
-      cpu:
-        type: cpu
+      onnx:
+        type: onnx
+    model:
+      model_type: yolo-generic
+      width: 640
+      height: 640
+      input_tensor: nchw
+      input_dtype: float
+      input_pixel_format: rgb
+      path: /config/model_cache/nasa-yolov9-s-640.onnx
+      labelmap_path: /labelmap/coco-80.txt
 
     # Restreaming: Frigate opens ONE connection to the camera and every consumer
     # (the Frigate UI, the Home Assistant card, VLC) pulls from go2rtc instead.
@@ -184,16 +158,13 @@ let
           # fps, unlike width/height, is stated deliberately even though 5 is
           # already the default. It is not a guess that can be wrong: Frigate
           # drops frames to hit this rate regardless of what the camera sends,
-          # so it can never mismatch the stream. It is pinned here because the
-          # detector choice above depends on it — the CPU detector comfortably
-          # handles a couple of cameras at 5fps and not much more.
+          # so it can never mismatch the stream.
           #
           # Upstream is clear that above 5 buys little on most scenes and 10 is
           # the ceiling worth considering, only for objects crossing the frame
           # very fast. A doorbell arguably qualifies — someone walks up close
           # and fills the frame quickly — but raising it would double detector
-          # load on a CPU detector, so leave it until there is evidence of
-          # missed tracks, and move detection to the 3080 first if so.
+          # load, so leave it until there is evidence of missed tracks.
           fps: 5
         objects:
           track:
@@ -280,10 +251,7 @@ let
           # would be wrong and would cost a rescale on every frame. See the
           # matching note on back_door for the one case that needs them set.
           #
-          # fps is kept explicit for the reason spelled out on back_door: it
-          # cannot mismatch the stream (Frigate drops frames to hit it), and 5
-          # is what the CPU detector is sized for. This camera runs 24/7, so it
-          # is the one carrying that load continuously.
+          # Keep the same detection rate as back_door for this 24/7 stream.
           fps: 5
         objects:
           track:
@@ -359,7 +327,7 @@ in
       "--add-host=host.docker.internal:host-gateway"
       # CDI device injection, set up by hardware.nvidia-container-toolkit below.
       # Gives the container NVDEC for ffmpeg decoding and CUDA/TensorRT for the
-      # optional ONNX detector.
+      # ONNX detector.
       "--device=nvidia.com/gpu=all"
       # Frigate keeps raw decoded frames in /dev/shm. Allow headroom above
       # the 274 MiB minimum reported for NASA's current cameras.
@@ -376,24 +344,27 @@ in
   # in hardware-configuration.nix.
   hardware.nvidia-container-toolkit.enable = true;
 
-  # `C` copies only when the destination does not already exist, so this seeds a
-  # working config on first boot and then leaves Frigate's own edits alone.
-  # The model_cache dir is where an exported ONNX model goes (see seedConfig).
+  # Run with the container stopped. Keep the weights in persistent storage so
+  # an older system generation can still read the migrated configuration.
+  systemd.services.docker-frigate.preStart = ''
+    cd ${stateDir}/config
+    ${pkgs.coreutils}/bin/install -C -m 0644 ${model} model_cache/nasa-yolov9-s-640.onnx
+    ${python}/bin/python3 ${./frigate_detector.py} ${seedConfig} /var/lib/frigate-detector
+  '';
+
   # The parent /Data/smb/Internal/Services/frigate dir is created in
   # permissions.nix alongside every other service's state dir.
   systemd.tmpfiles.rules = [
     "d ${stateDir}/config             0750 root root -"
     "d ${stateDir}/config/model_cache 0750 root root -"
     "d ${stateDir}/media              0750 root root -"
-    "C ${stateDir}/config/config.yml  0640 root root - ${seedConfig}"
+    "d /var/lib/frigate-detector 0700 root root -"
   ];
 
   # ── ⚠️  Applying camera changes to an ALREADY-DEPLOYED host ───────────────────
   #
-  # The tmpfiles rule above is `C` (copy-if-absent). Once Frigate has booted on
-  # this host even once, config.yml exists and NIXOS WILL NEVER OVERWRITE IT.
-  # Editing seedConfig in this file therefore has no effect on a running NAS —
-  # it only changes what a rebuilt-from-scratch host would start with.
+  # Apart from the one-time CPU detector upgrade, preStart leaves existing
+  # config.yml (or config.yaml) alone. Camera changes to the seed are not live.
   #
   # That is deliberate (Frigate rewrites config.yml itself from the UI editor),
   # but it means the camera blocks above must be mirrored onto the live host.
