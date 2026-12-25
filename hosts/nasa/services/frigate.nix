@@ -7,7 +7,6 @@ let
     url = "https://raw.githubusercontent.com/oritromax/YOLOv9-onnx/f03beb4d42a8a135329c6c0392c47e089409c0f8/yolov9-s-640.onnx";
     hash = "sha256-9j1Y4fBH6WEQD7a6XQhdg8Ruf2fClZ4uafcE+Sq15wA=";
   };
-  python = pkgs.python3.withPackages (ps: [ ps.pyyaml ]);
 
   # Seed only when neither filename exists. Frigate rewrites YAML when you edit settings
   # or draw a motion mask/zone in the web UI, so it deliberately is NOT a
@@ -344,12 +343,14 @@ in
   # in hardware-configuration.nix.
   hardware.nvidia-container-toolkit.enable = true;
 
-  # Run with the container stopped. Keep the weights in persistent storage so
-  # an older system generation can still read the migrated configuration.
+  # Provision weights before startup, but never shadow an existing config.yaml
+  # with a higher-priority config.yml. Frigate owns all subsequent edits.
   systemd.services.docker-frigate.preStart = ''
     cd ${stateDir}/config
     ${pkgs.coreutils}/bin/install -C -m 0644 ${model} model_cache/nasa-yolov9-s-640.onnx
-    ${python}/bin/python3 ${./frigate_detector.py} ${seedConfig} /var/lib/frigate-detector
+    if [[ ! -e config.yml && ! -e config.yaml ]]; then
+      ${pkgs.coreutils}/bin/install -m 0640 ${seedConfig} config.yml
+    fi
   '';
 
   # The parent /Data/smb/Internal/Services/frigate dir is created in
@@ -358,13 +359,12 @@ in
     "d ${stateDir}/config             0750 root root -"
     "d ${stateDir}/config/model_cache 0750 root root -"
     "d ${stateDir}/media              0750 root root -"
-    "d /var/lib/frigate-detector 0700 root root -"
   ];
 
   # ── ⚠️  Applying camera changes to an ALREADY-DEPLOYED host ───────────────────
   #
-  # Apart from the one-time CPU detector upgrade, preStart leaves existing
-  # config.yml (or config.yaml) alone. Camera changes to the seed are not live.
+  # preStart leaves existing config.yml (or config.yaml) alone. Camera changes
+  # to the seed are not live.
   #
   # That is deliberate (Frigate rewrites config.yml itself from the UI editor),
   # but it means the camera blocks above must be mirrored onto the live host.
